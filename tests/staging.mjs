@@ -451,7 +451,7 @@ try {
       report.baselineRef = ref;
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory);
-      await writeFile(archive, execFileSync("git", ["archive", ref]));
+      execFileSync("git", ["archive", "--output", archive, ref]);
       execFileSync("tar", ["-xf", archive, "-C", directory]);
       execFileSync("docker", ["build", "-t", baseline, directory], { stdio: "inherit" });
       if (docker("image", "inspect", "--format", "{{.Id}}", baseline) !== candidateId) {
