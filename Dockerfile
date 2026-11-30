@@ -19,10 +19,11 @@ RUN pnpm prune --prod
 FROM node:26-alpine AS runtime
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
 WORKDIR /app
-RUN apk upgrade --no-cache && apk add --no-cache \
-    "zlib>=1.4-r0" \
-    "libcrypto3>=3.5.9-r1" \
-    "libssl3>=3.5.9-r1"
+# Node ships its own OpenSSL. Keep system certificates and drop the package
+# manager and BusyBox TLS helper, which pull in Alpine's OpenSSL libraries.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache "zlib>=1.4-r0" ca-certificates-bundle \
+    && apk del apk-tools ssl_client
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /opt/yarn* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
