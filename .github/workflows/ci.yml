@@ -201,6 +201,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: stiva-browser:ci
+          # Refresh Alpine packages on every build, even when the base image tag is unchanged.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=release-amd64
           cache-to: type=gha,scope=release-amd64,mode=max
       - name: Scan container image
@@ -291,6 +293,7 @@ jobs:
           labels: ${{ steps.image-meta.outputs.labels }}
           tags: |
             corvaglia91/stiva-browser:build-${{ github.run_id }}-${{ github.run_attempt }}-arm64
+          no-cache-filters: runtime
           cache-from: type=gha,scope=release-arm64
           cache-to: type=gha,mode=max,scope=release-arm64
 
