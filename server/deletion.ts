@@ -13,21 +13,40 @@ export async function deleteKeys(
   bucket: string,
   input: string[],
   signal?: AbortSignal,
+  etags?: ReadonlyMap<string, string>,
 ): Promise<DeletionResult> {
   const keys = [...new Set(input)];
+  const condition = (key: string) => {
+    if (!etags) return undefined;
+    const tag = etags.get(key);
+    if (!tag) throw new Error("Missing deletion precondition");
+    return tag;
+  };
+  const codeFor = (code: string) =>
+    etags && code === "PreconditionFailed" ? "ObjectChanged" : code;
   const result: DeletionResult = { deleted: [], errors: [] };
   for (let offset = 0; offset < keys.length; offset += 1000) {
     const batch = keys.slice(offset, offset + 1000);
     try {
       if (keys.length === 1) {
-        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: batch[0] }), {
-          abortSignal: signal,
-        });
+        await client.send(
+          new DeleteObjectCommand({
+            Bucket: bucket,
+            Key: batch[0],
+            ...(etags ? { IfMatch: condition(batch[0]) } : {}),
+          }),
+          {
+            abortSignal: signal,
+          },
+        );
         result.deleted.push(batch[0]);
       } else {
         const command = new DeleteObjectsCommand({
           Bucket: bucket,
-          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: false },
+          Delete: {
+            Objects: batch.map((Key) => ({ Key, ...(etags ? { ETag: condition(Key) } : {}) })),
+            Quiet: false,
+          },
         });
         // Older S3-compatible providers require MD5 rather than the SDK's CRC32 default.
         // Hash the serialized XML before signing so escaping and encoding match exactly.
@@ -48,13 +67,13 @@ export async function deleteKeys(
         );
         for (const key of batch) {
           if (confirmed.has(key) && !errors.has(key)) result.deleted.push(key);
-          else result.errors.push({ key, code: errors.get(key) ?? "UnconfirmedDeletion" });
+          else result.errors.push({ key, code: codeFor(errors.get(key) ?? "UnconfirmedDeletion") });
         }
       }
     } catch (error) {
       const code =
         error instanceof S3ServiceException && error.$metadata.httpStatusCode !== undefined
-          ? error.name
+          ? codeFor(error.name)
           : "UnconfirmedDeletion";
       result.errors.push(...batch.map((key) => ({ key, code })));
     }

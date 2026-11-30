@@ -2,14 +2,23 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import knex, { type Knex } from "knex";
+import type { WebIdentityProvider } from "./aws-web-identity.js";
 import { CredentialCipher } from "./credentials.js";
 import { HttpError } from "./errors.js";
 import { serversMigration } from "./migrations/001_servers.js";
 
+import { directBucketsMigration } from "./migrations/002_direct_buckets.js";
+
+import { auditMigration } from "./migrations/003_audit.js";
+
 export { type ServerInput, serverInput } from "../shared/contracts.js";
 
-import type { ServerInput } from "../shared/contracts.js";
+import { directBucketsSchema, type ServerInput } from "../shared/contracts.js";
 export interface ServerRow {
+  conditional_writes?: boolean;
+  conditional_copy?: boolean;
+  verify_checksums?: boolean;
+  direct_buckets?: string | null;
   id: string;
   name: string;
   endpoint_url: string;
@@ -21,25 +30,62 @@ export interface ServerRow {
   updated_at: string;
 }
 
-export class Store {
-  private managed = new Map<string, ServerRow>();
+export type ManagedServerInput = ServerInput & {
+  id: string;
+  webIdentity?: WebIdentityProvider;
+  webIdentityScope?: string;
+  conditional_writes?: boolean;
+  conditional_copy?: boolean;
+  verify_checksums?: boolean;
+};
 
-  setManaged(inputs: (ServerInput & { id: string })[]) {
+export class Store {
+  private managedRevisions = new Map<string, string>();
+  private managed = new Map<string, ServerRow>();
+  private webIdentities = new Map<string, WebIdentityProvider>();
+
+  setManaged(inputs: ManagedServerInput[]) {
     const rows = new Map<string, ServerRow>();
-    for (const input of inputs) {
-      if (!input.access_key || !input.secret_key) throw new Error("Managed credentials required");
+    const identities = new Map<string, WebIdentityProvider>();
+    const revisions = new Map<string, string>();
+    for (const { webIdentity, webIdentityScope, ...input } of inputs) {
+      if (!webIdentity && (!input.access_key || !input.secret_key))
+        throw new Error("Managed credentials required");
       const id = `managed:${input.id}`;
       if (rows.has(id)) throw new Error("Duplicate managed server ID");
+      if (webIdentity) identities.set(id, webIdentity);
+      revisions.set(
+        id,
+        this.cipher.revision(
+          JSON.stringify([
+            id,
+            input.name,
+            input.endpoint_url,
+            input.region,
+            input.force_path_style,
+            input.access_key,
+            input.secret_key,
+            webIdentityScope,
+            input.direct_buckets,
+            !!input.conditional_copy,
+            !!input.conditional_writes,
+            !!input.verify_checksums,
+          ]),
+        ),
+      );
       rows.set(id, {
         ...input,
+        direct_buckets: input.direct_buckets?.length ? JSON.stringify(input.direct_buckets) : null,
         id,
-        access_key: this.cipher.encrypt(input.access_key),
-        secret_key: this.cipher.encrypt(input.secret_key),
+        access_key: webIdentity ? "" : this.cipher.encrypt(input.access_key ?? ""),
+        secret_key: webIdentity ? "" : this.cipher.encrypt(input.secret_key ?? ""),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
     }
     this.managed = rows;
+    this.managedRevisions = revisions;
+    this.webIdentities = identities;
   }
 
   assertMutable(id: string) {
@@ -77,9 +123,14 @@ export class Store {
       }
       await db.migrate.latest({
         migrationSource: {
-          getMigrations: async () => ["001_servers"],
+          getMigrations: async () => ["001_servers", "002_direct_buckets", "003_audit"],
           getMigrationName: (name: string) => name,
-          getMigration: async () => serversMigration,
+          getMigration: async (name: "001_servers" | "002_direct_buckets" | "003_audit") =>
+            ({
+              "001_servers": serversMigration,
+              "002_direct_buckets": directBucketsMigration,
+              "003_audit": auditMigration,
+            })[name],
         },
       });
       const keyPath = path.join(directory, "master.key");
@@ -119,6 +170,8 @@ export class Store {
   }
 
   revision(row: ServerRow) {
+    const managed = this.managedRevisions.get(row.id);
+    if (managed) return managed;
     return createHash("sha256")
       .update(
         JSON.stringify([
@@ -131,19 +184,27 @@ export class Store {
           Boolean(row.force_path_style),
           row.created_at,
           row.updated_at,
+          ...(row.conditional_writes ? ["conditional-writes"] : []),
+          ...(row.conditional_copy ? ["conditional-copy"] : []),
+          ...(row.direct_buckets ? [row.direct_buckets] : []),
         ]),
       )
       .digest("hex");
   }
+  directBuckets(row: ServerRow) {
+    return row.direct_buckets ? directBucketsSchema.parse(JSON.parse(row.direct_buckets)) : [];
+  }
   publicRow(row: ServerRow) {
-    const { access_key: _access, secret_key: _secret, ...rest } = row;
+    const { access_key: _access, secret_key: _secret, direct_buckets: _buckets, ...rest } = row;
     return {
       ...rest,
+      direct_buckets: this.directBuckets(row),
       revision: this.revision(row),
       managed: this.managed.has(row.id),
       force_path_style: Boolean(row.force_path_style),
-      access_key: "••••••••",
-      has_secret_key: true,
+      access_key: this.webIdentities.has(row.id) ? "" : "••••••••",
+      has_secret_key: !this.webIdentities.has(row.id),
+      ...(this.webIdentities.has(row.id) ? { authentication: "aws_web_identity" as const } : {}),
     };
   }
   async list() {
@@ -154,6 +215,9 @@ export class Store {
   }
   async row(id: string) {
     return this.managed.get(id) ?? this.db<ServerRow>("s3_servers").where({ id }).first();
+  }
+  webIdentity(row: ServerRow) {
+    return this.webIdentities.get(row.id);
   }
   credentials(row: ServerRow) {
     return {
@@ -183,7 +247,16 @@ export class Store {
       if (!accessKey || !secretKey)
         throw new HttpError(400, "Access key and secret key are required");
       const row: ServerRow = {
-        ...input,
+        name: input.name,
+        endpoint_url: input.endpoint_url,
+        region: input.region,
+        force_path_style: input.force_path_style,
+        direct_buckets:
+          input.direct_buckets === undefined
+            ? (current?.direct_buckets ?? null)
+            : input.direct_buckets.length
+              ? JSON.stringify(input.direct_buckets)
+              : null,
         id: current?.id ?? randomUUID(),
         created_at: current?.created_at ?? new Date().toISOString(),
         updated_at: new Date().toISOString(),

@@ -17,6 +17,7 @@ import {
   Search,
   Server as ServerIcon,
   ShieldCheck,
+  Star,
   Trash2,
   UploadCloud,
   X,
@@ -24,6 +25,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { version } from "../../package.json";
+import { type CopyBatchResult, maxCopyBatch, type RenameResult } from "../../shared/contracts";
 import {
   api,
   bucketPath,
@@ -36,7 +38,11 @@ import {
   streamUrl,
 } from "./api";
 import "./styles.css";
+import { AuditDialog } from "./components/AuditDialog";
+import { CopyBatchModal } from "./components/CopyBatchModal";
+import { CopyObjectModal } from "./components/CopyObjectModal";
 import { FolderDeleteModal } from "./components/FolderDeleteModal";
+import { InventoryDialog } from "./components/InventoryDialog";
 import {
   DeleteModal,
   DeletionResultModal,
@@ -45,11 +51,16 @@ import {
   LinkModal,
 } from "./components/ObjectModals";
 import { ObjectRows } from "./components/ObjectRows";
+import { PrefixReportDialog } from "./components/PrefixReportDialog";
 import { Empty, Loading, Stat } from "./components/Primitives";
+import { ResumableUploadModal } from "./components/ResumableUploadModal";
 import { ServerManager } from "./components/ServerManager";
+import { BucketSettingsDialog } from "./components/StorageInspection";
 import { type TransferHandle, Transfers } from "./components/Transfers";
 import { WorkspaceHeader } from "./components/WorkspaceHeader";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
+import { useAccess } from "./hooks/useAccess";
+import { sameFavorite, useFavorites } from "./hooks/useFavorites";
 import { useFileDrop } from "./hooks/useFileDrop";
 import { useBuckets, useObjects } from "./hooks/useStorage";
 import { useWorkspace } from "./hooks/useWorkspace";
@@ -62,6 +73,7 @@ function App() {
   const [serverId, setServerId] = useState("");
   const [bucketRevision, setBucketRevision] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [showAudit, setShowAudit] = useState(false);
   const [manager, setManager] = useState(false);
   const [bucketFilter, setBucketFilter] = useState("");
   const [proxy, setProxy] = useState(false);
@@ -78,6 +90,8 @@ function App() {
     revision,
     sidebar,
     setSidebar,
+    startsWith,
+    searchByPrefix,
     filter,
     setFilter,
     selected,
@@ -93,8 +107,13 @@ function App() {
     closeModal,
     refresh,
   } = useWorkspace(serverId, serverContext, setServerId);
+  const { allows, enabled: accessEnabled, resumableUploads } = useAccess();
+  const canManage = allows("admin");
+  const canWrite = allows("operator", serverId, bucket);
+  const canAdministerBucket = allows("admin", serverId, bucket);
+  const throughBackend = proxy || !canAdministerBucket || !!server?.verify_checksums;
   const transferRef = useRef<TransferHandle>(null);
-  const dragging = useFileDrop(Boolean(bucket) && !manager && !modal, (files) => {
+  const dragging = useFileDrop(Boolean(bucket) && canWrite && !manager && !modal, (files) => {
     void transferRef.current?.startUpload(files);
   });
   const input = useRef<HTMLInputElement>(null);
@@ -104,10 +123,25 @@ function App() {
     connected,
     error: bucketError,
   } = useBuckets(serverId, server?.revision ?? "", bucketRevision);
-  const { listing, busy, error } = useObjects(serverId, bucket, prefix, tokens[page], revision);
+  const { listing, busy, error } = useObjects(
+    serverId,
+    bucket,
+    prefix,
+    tokens[page],
+    revision,
+    server?.revision ?? "",
+    startsWith,
+  );
+  const copyDestinations = buckets
+    .filter(({ name }) => allows("operator", serverId, name))
+    .map(({ name }) => name);
   const workspace = useRef({ serverId, bucket, prefix });
   workspace.current = { serverId, bucket, prefix };
   const notify = useCallback((text: string, error = false) => setNotice({ text, error }), []);
+
+  const { favorites, toggle, enabled: favoritesEnabled } = useFavorites(notify);
+  const currentLocation = { serverId, bucket, prefix };
+  const isFavorite = favorites.some((item) => sameFavorite(item, currentLocation));
 
   const loadServers = useCallback(async (savedId?: string) => {
     const result = await api<Server[]>("/api/servers");
@@ -176,6 +210,7 @@ function App() {
   );
   const visibleKeys = objects.map((object) => object.key);
   const totalSize = listing.objects.reduce((sum, object) => sum + object.size, 0);
+  const initialPrefix = server?.direct_buckets?.find(({ name }) => name === bucket)?.prefix ?? "";
   const parts = prefix ? prefix.slice(0, -1).split("/") : [];
 
   return (
@@ -188,16 +223,35 @@ function App() {
         sidebarToggle={sidebarToggle}
         setSidebar={setSidebar}
         switchServer={switchServer}
+        canManage={canManage}
         setManager={setManager}
       />
 
       <WorkspaceSidebar
         servers={servers}
         bucketRevision={bucketRevision}
-        openBucket={(id, name) => {
-          if (id !== serverId) pendingBucket.current = name;
+        favorites={favorites}
+        favoritesEnabled={favoritesEnabled}
+        removeFavorite={(item) => void toggle(item)}
+        openBucket={(id, name, favoritePrefix) => {
+          const connection = servers.find((item) => item.id === id);
+          if (!connection) {
+            notify("This favorite’s server is no longer available.", true);
+            return;
+          }
+          const direct = connection.direct_buckets?.find((item) => item.name === name);
+          if (
+            favoritePrefix !== undefined &&
+            connection.direct_buckets?.length &&
+            (!direct || !favoritePrefix.startsWith(direct.prefix ?? ""))
+          ) {
+            notify("This favorite is outside the server’s configured destinations.", true);
+            return;
+          }
+          const prefix = favoritePrefix ?? direct?.prefix ?? "";
+          if (id !== serverId) pendingBucket.current = { bucket: name, prefix };
           setServerId(id);
-          navigate(name);
+          navigate(name, prefix);
         }}
         buckets={buckets}
         bucket={bucket}
@@ -209,6 +263,7 @@ function App() {
         bucketFilter={bucketFilter}
         setBucketFilter={setBucketFilter}
         setBucketRevision={setBucketRevision}
+        canManage={canManage}
         setManager={setManager}
         setSidebar={setSidebar}
         sidebarToggle={sidebarToggle}
@@ -263,7 +318,12 @@ function App() {
               <br />
               Browse your buckets and manage your files from one workspace.
             </p>
-            <button type="button" className="button primary" onClick={() => setManager(true)}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={!canManage}
+              onClick={() => setManager(true)}
+            >
               <Plus size={16} />
               Connect your first server
             </button>
@@ -291,7 +351,12 @@ function App() {
                   <strong>Couldn’t connect to this server</strong>
                   <p>{bucketError}</p>
                 </div>
-                <button type="button" className="button secondary" onClick={() => setManager(true)}>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!canManage}
+                  onClick={() => setManager(true)}
+                >
                   Check configuration
                 </button>
               </div>
@@ -318,7 +383,12 @@ function App() {
                     type="button"
                     className="bucket-card"
                     key={item.name}
-                    onClick={() => navigate(item.name)}
+                    onClick={() =>
+                      navigate(
+                        item.name,
+                        server?.direct_buckets?.find(({ name }) => name === item.name)?.prefix,
+                      )
+                    }
                   >
                     <span className="bucket-card-icon">
                       <HardDrive size={24} />
@@ -366,22 +436,37 @@ function App() {
                 <Folder size={16} />
                 <div className="breadcrumbs">
                   <span className="path-scheme">s3://</span>
-                  <button type="button" onClick={() => navigate(bucket)}>
+                  <button type="button" onClick={() => navigate(bucket, initialPrefix)}>
                     {bucket}
                   </button>
-                  {parts.map((part, index) => (
-                    <React.Fragment key={parts.slice(0, index + 1).join("/")}>
-                      <span>/</span>
-                      <button
-                        type="button"
-                        onClick={() => navigate(bucket, `${parts.slice(0, index + 1).join("/")}/`)}
-                      >
-                        {part}
-                      </button>
-                    </React.Fragment>
-                  ))}
+                  {parts.map(
+                    (part, index) =>
+                      parts.slice(0, index + 1).join("/").length + 1 >= initialPrefix.length && (
+                        <React.Fragment key={parts.slice(0, index + 1).join("/")}>
+                          <span>/</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(bucket, `${parts.slice(0, index + 1).join("/")}/`)
+                            }
+                          >
+                            {part}
+                          </button>
+                        </React.Fragment>
+                      ),
+                  )}
                   <span>/</span>
                 </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Favorite this location"
+                  aria-pressed={isFavorite}
+                  disabled={!favoritesEnabled}
+                  onClick={() => void toggle(currentLocation)}
+                >
+                  <Star size={14} fill={isFavorite ? "currentColor" : "none"} />
+                </button>
                 <button
                   type="button"
                   className="icon-button"
@@ -418,7 +503,54 @@ function App() {
                     </button>
                   )}
                 </div>
+                <form
+                  className="table-search prefix-search"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const data = new FormData(event.currentTarget);
+                    searchByPrefix(String(data.get("startsWith") ?? ""));
+                  }}
+                >
+                  <input
+                    key={JSON.stringify([serverContext, bucket, prefix])}
+                    name="startsWith"
+                    aria-label="Object key starts with"
+                    placeholder="Key starts with…"
+                  />
+                  <button className="button secondary" type="submit">
+                    Search folder tree
+                  </button>
+                  {startsWith && (
+                    <button
+                      className="icon-button"
+                      aria-label="Clear prefix search"
+                      type="button"
+                      onClick={(event) => {
+                        event.currentTarget.form?.reset();
+                        searchByPrefix("");
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </form>
                 <div className="toolbar-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setModal({ type: "prefix-report" })}
+                  >
+                    <File size={15} />
+                    <span>Prefix report</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setModal({ type: "bucket-settings" })}
+                  >
+                    <Info size={15} />
+                    <span>Bucket settings</span>
+                  </button>
                   <button
                     type="button"
                     className="button secondary"
@@ -435,7 +567,23 @@ function App() {
                     <Trash2 size={15} />
                     <span>View deleted items</span>
                   </button>
-                  {selected.size > 0 && (
+                  {server?.conditional_copy && copyDestinations.length > 0 && selected.size > 1 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        if (selected.size > maxCopyBatch) {
+                          notify(`Select at most ${maxCopyBatch} files per copy.`, true);
+                          return;
+                        }
+                        setModal({ type: "copy-batch", keys: [...selected] });
+                      }}
+                    >
+                      <Copy size={14} />
+                      <span>Copy ({selected.size})</span>
+                    </button>
+                  )}
+                  {canAdministerBucket && selected.size > 0 && (
                     <button
                       type="button"
                       className="button danger subtle"
@@ -456,6 +604,7 @@ function App() {
                   <button
                     type="button"
                     className="button secondary"
+                    disabled={!canWrite}
                     onClick={() => setModal({ type: "folder" })}
                   >
                     <FolderPlus size={15} />
@@ -464,13 +613,24 @@ function App() {
                   <button
                     type="button"
                     className="button primary"
+                    disabled={!canWrite}
                     onClick={() => input.current?.click()}
                   >
                     <Plus size={16} />
                     <span>Upload files</span>
                   </button>
+                  {resumableUploads && canWrite && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => setModal({ type: "resumable-uploads" })}
+                    >
+                      Resumable uploads
+                    </button>
+                  )}
                   <input
                     ref={input}
+                    disabled={!canWrite}
                     type="file"
                     multiple
                     className="hidden"
@@ -497,11 +657,17 @@ function App() {
                 <Loading label="Loading objects…" />
               ) : (
                 <ObjectRows
+                  canAdminister={canAdministerBucket}
+                  canCopy={!!server?.conditional_copy && copyDestinations.length > 0}
+                  canRename={
+                    !!server?.conditional_copy && !!server.conditional_writes && canAdministerBucket
+                  }
                   objects={objects}
                   folders={folders}
                   bucket={bucket}
                   prefix={prefix}
                   parts={parts}
+                  initialPrefix={initialPrefix}
                   filter={filter}
                   selected={selected}
                   setSelected={setSelected}
@@ -546,31 +712,39 @@ function App() {
                 </div>
               </div>
             </section>
-            <div className="transfer-hint">
-              <span>
-                <UploadCloud size={16} />
-                <span>Drag & drop files anywhere to upload to this folder.</span>
-              </span>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={proxy}
-                  onChange={(event) => setProxy(event.target.checked)}
-                />
-                Transfer through backend{" "}
-                <CircleHelp size={14}>
-                  <title>
-                    Use for private endpoints or servers without browser CORS configuration.
-                  </title>
-                </CircleHelp>
-              </label>
-            </div>
+            {canWrite && (
+              <div className="transfer-hint">
+                <span>
+                  <UploadCloud size={16} />
+                  <span>Drag & drop files anywhere to upload to this folder.</span>
+                </span>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={throughBackend}
+                    disabled={!canAdministerBucket}
+                    onChange={(event) => setProxy(event.target.checked)}
+                  />
+                  Transfer through backend{" "}
+                  <CircleHelp size={14}>
+                    <title>
+                      Use for private endpoints or servers without browser CORS configuration.
+                    </title>
+                  </CircleHelp>
+                </label>
+              </div>
+            )}
           </>
         )}
         <footer className="main-footer">
           <span>
             STIVA BROWSER <span> / </span> YOUR STORAGE, SIMPLIFIED
           </span>
+          {accessEnabled && canManage && (
+            <button type="button" onClick={() => setShowAudit(true)}>
+              Workspace audit
+            </button>
+          )}
           <span className="project-version">Stiva Browser {version}</span>
           <span>
             <ShieldCheck size={13} />
@@ -583,7 +757,8 @@ function App() {
         serverName={server?.name ?? serverId}
         ref={transferRef}
         target={{ serverId, bucket, prefix }}
-        proxy={proxy}
+        proxy={throughBackend}
+        conditionalWrites={server?.conditional_writes}
         contextKey={serverContext}
         notify={notify}
         onComplete={(target) => {
@@ -612,7 +787,8 @@ function App() {
           </button>
         </div>
       )}
-      {manager && (
+      {showAudit && canManage && <AuditDialog onClose={() => setShowAudit(false)} />}
+      {manager && canManage && (
         <ServerManager
           servers={servers}
           onClose={() => setManager(false)}
@@ -620,13 +796,112 @@ function App() {
           notify={notify}
         />
       )}
-      {modal?.type === "folder-delete" && (
+      {modal?.type === "copy-batch" && server?.conditional_copy && (
+        <CopyBatchModal
+          sourceBucket={bucket}
+          sourcePrefix={prefix}
+          keys={modal.keys}
+          destinations={copyDestinations}
+          onClose={closeModal}
+          onCopy={async (destination) => {
+            const operationContext = contextVersion.current;
+            const result = await api<CopyBatchResult>(
+              `${bucketPath(bucket)}/objects/copy-batch`,
+              {
+                method: "POST",
+                headers: { "x-s3-server-revision": server.revision },
+                body: JSON.stringify({ keys: modal.keys, sourcePrefix: prefix, destination }),
+              },
+              serverId,
+            );
+            if (
+              contextVersion.current === operationContext &&
+              destination.bucket === bucket &&
+              result.items.some(
+                ({ outcome, destinationKey }) =>
+                  outcome === "copied" && destinationKey.startsWith(prefix),
+              )
+            )
+              refresh();
+            return result;
+          }}
+        />
+      )}
+      {(modal?.type === "copy-object" ||
+        (modal?.type === "rename-object" && server?.conditional_writes && canAdministerBucket)) &&
+        server?.conditional_copy && (
+          <CopyObjectModal
+            source={{ bucket, key: modal.key }}
+            rename={modal.type === "rename-object"}
+            destinations={copyDestinations}
+            onClose={closeModal}
+            onCopy={async (destination) => {
+              const operationContext = contextVersion.current;
+              const rename = modal.type === "rename-object";
+              const result = await api<RenameResult | { bucket: string; key: string }>(
+                `${bucketPath(bucket)}/objects/${rename ? "rename" : "copy"}`,
+                {
+                  method: "POST",
+                  headers: { "x-s3-server-revision": server.revision },
+                  body: JSON.stringify({ key: modal.key, destination }),
+                },
+                serverId,
+              );
+              if (contextVersion.current === operationContext) {
+                closeModal();
+                if (rename || (destination.bucket === bucket && destination.key.startsWith(prefix)))
+                  refresh();
+              }
+              const target = `${destination.bucket}/${destination.key}`;
+              if (!("source_status" in result)) {
+                notify(`Copied to ${target}`);
+              } else if (result.source_status === "removed") {
+                notify(`Renamed to ${target}`);
+              } else {
+                const source = `${result.source.bucket}/${result.source.key}`;
+                notify(
+                  result.source_status === "retained"
+                    ? `Copy succeeded: ${target}. Source kept: ${source}.`
+                    : `Copy succeeded: ${target}. Removal of ${source} could not be confirmed. Refresh and verify both keys.`,
+                  true,
+                );
+              }
+            }}
+          />
+        )}
+      {modal?.type === "folder-delete" && canAdministerBucket && (
         <FolderDeleteModal
           serverId={serverId}
           bucket={bucket}
           prefix={modal.prefix}
           onClose={closeModal}
           onComplete={completeDeletion}
+        />
+      )}
+      {modal?.type === "inventory" && server && (
+        <InventoryDialog
+          serverId={serverId}
+          revision={server.revision}
+          source={bucket}
+          buckets={buckets.map(({ name }) => name)}
+          onClose={closeModal}
+        />
+      )}
+      {modal?.type === "prefix-report" && server && (
+        <PrefixReportDialog
+          serverId={serverId}
+          revision={server.revision}
+          bucket={bucket}
+          prefix={prefix}
+          onClose={closeModal}
+        />
+      )}
+      {modal?.type === "bucket-settings" && (
+        <BucketSettingsDialog
+          serverId={serverId}
+          bucket={bucket}
+          onClose={closeModal}
+          onInventory={() => setModal({ type: "inventory" })}
         />
       )}
       {modal?.type === "versions" && (
@@ -636,11 +911,24 @@ function App() {
           prefix={prefix}
           objectKey={modal.key}
           deleted={modal.deleted}
+          canAdminister={canAdministerBucket}
           onClose={closeModal}
           onChange={refresh}
         />
       )}
-      {modal?.type === "folder" && (
+      {modal?.type === "resumable-uploads" && resumableUploads && canWrite && server && (
+        <ResumableUploadModal
+          key={server.revision}
+          serverId={serverId}
+          revision={server.revision}
+          bucket={bucket}
+          prefix={prefix}
+          protectedWrites={server.conditional_writes}
+          onClose={closeModal}
+          onComplete={refresh}
+        />
+      )}
+      {modal?.type === "folder" && canWrite && (
         <FolderModal
           onClose={closeModal}
           onCreate={async (name) => {
@@ -658,7 +946,7 @@ function App() {
           }}
         />
       )}
-      {modal?.type === "delete" && (
+      {modal?.type === "delete" && canAdministerBucket && (
         <DeleteModal
           keys={modal.keys}
           onClose={closeModal}
@@ -678,8 +966,9 @@ function App() {
           bucket={bucket}
           object={modal.object}
           preview={modal.preview}
+          verifyChecksum={server?.verify_checksums}
           onClose={closeModal}
-          onCopy={() => void signed(modal.object)}
+          onCopy={canAdministerBucket ? () => void signed(modal.object) : undefined}
           onVersions={() => setModal({ type: "versions", key: modal.object.key })}
         />
       )}

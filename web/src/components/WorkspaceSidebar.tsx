@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Favorite } from "../../../shared/contracts";
 import type { Bucket, Server } from "../api";
 import { useBuckets } from "../hooks/useStorage";
 
@@ -17,6 +18,9 @@ export function WorkspaceSidebar({
   servers,
   bucketRevision,
   openBucket,
+  favorites,
+  favoritesEnabled,
+  removeFavorite,
   buckets,
   bucket,
   serverId,
@@ -27,6 +31,7 @@ export function WorkspaceSidebar({
   bucketFilter,
   setBucketFilter,
   setBucketRevision,
+  canManage,
   setManager,
   setSidebar,
   sidebarToggle,
@@ -34,7 +39,10 @@ export function WorkspaceSidebar({
 }: {
   servers: Server[];
   bucketRevision: number;
-  openBucket: (serverId: string, bucket: string) => void;
+  openBucket: (serverId: string, bucket: string, prefix?: string) => void;
+  favorites: Favorite[];
+  favoritesEnabled: boolean;
+  removeFavorite: (favorite: Favorite) => void;
   buckets: Bucket[];
   bucket: string;
   serverId: string;
@@ -45,6 +53,7 @@ export function WorkspaceSidebar({
   bucketFilter: string;
   setBucketFilter: Dispatch<SetStateAction<string>>;
   setBucketRevision: Dispatch<SetStateAction<number>>;
+  canManage: boolean;
   setManager: Dispatch<SetStateAction<boolean>>;
   setSidebar: Dispatch<SetStateAction<boolean>>;
   sidebarToggle: RefObject<HTMLButtonElement | null>;
@@ -118,6 +127,41 @@ export function WorkspaceSidebar({
           ))}
           {!servers.length && <div className="sidebar-empty">Connect a server to get started</div>}
         </nav>
+        {favorites.length > 0 && (
+          <nav aria-label="Favorites" className="bucket-nav">
+            <div className="bucket-heading">
+              <span>FAVORITES</span>
+            </div>
+            {favorites.map((item) => {
+              const connection = servers.find(({ id }) => id === item.serverId);
+              const location = `${item.bucket}/${item.prefix}`;
+              return (
+                <div className="favorite-entry" key={JSON.stringify(item)}>
+                  <button
+                    type="button"
+                    className="bucket-link"
+                    title={location}
+                    onClick={() => openBucket(item.serverId, item.bucket, item.prefix)}
+                  >
+                    <span>
+                      {location}
+                      <small>{connection?.name ?? "Server unavailable"}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove favorite ${location}`}
+                    disabled={!favoritesEnabled}
+                    onClick={() => removeFavorite(item)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+        )}
         <div className="sidebar-bottom">
           <div className="server-card">
             <span className="server-card-icon">
@@ -131,6 +175,7 @@ export function WorkspaceSidebar({
               type="button"
               className="icon-button"
               aria-label="Manage server"
+              disabled={!canManage}
               onClick={() => setManager(true)}
             >
               <Ellipsis size={17} />

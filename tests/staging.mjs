@@ -611,6 +611,15 @@ try {
     body: JSON.stringify(draft),
     status: 201,
   });
+  const sqliteMigrations = () =>
+    docker(
+      "exec",
+      appName,
+      "node",
+      "-e",
+      "const db = require('better-sqlite3')('/data/stiva.sqlite', { readonly: true }); console.log(JSON.stringify(db.prepare('SELECT name FROM knex_migrations ORDER BY name').pluck().all()));",
+    );
+  const sqliteBaselineMigrations = sqliteMigrations();
   const fingerprint = docker(
     "exec",
     appName,
@@ -622,6 +631,7 @@ try {
   copyVolume(working, backup);
   startApp(candidate, working);
   await ready();
+  const sqliteUpgradeMigrated = sqliteMigrations() !== sqliteBaselineMigrations;
   assert.equal((await json(base, "/api/servers"))[0].id, saved.id);
   assert.equal(
     (await json(base, `/api/buckets?serverId=${saved.id}`)).buckets.some(
@@ -768,9 +778,13 @@ try {
     body: JSON.stringify({ ...update, name: "Candidate persisted" }),
   });
   stopApp();
+  if (sqliteUpgradeMigrated) copyVolume(backup, working);
   startApp(baseline, working);
   await ready();
-  assert.equal((await json(base, "/api/servers"))[0].name, "Candidate persisted");
+  assert.equal(
+    (await json(base, "/api/servers"))[0].name,
+    sqliteUpgradeMigrated ? "Baseline configuration" : "Candidate persisted",
+  );
   await json(base, `/api/buckets?serverId=${saved.id}`);
   assert.equal(
     docker(
@@ -789,7 +803,9 @@ try {
   assert.equal((await json(base, "/api/servers"))[0].name, "Baseline configuration");
   await json(base, `/api/buckets?serverId=${saved.id}`);
   report.checks.push(
-    "binary rollback retains candidate-written SQLite data and credentials",
+    sqliteUpgradeMigrated
+      ? "SQLite rollback across schema versions restores the pre-upgrade backup"
+      : "binary rollback retains candidate-written SQLite data and credentials",
     "offline SQLite backup restores with the matching key",
     "candidate re-promotion succeeds",
   );
@@ -825,11 +841,25 @@ try {
     body: JSON.stringify(draft),
     status: 201,
   });
+  const postgresMigrations = () =>
+    docker(
+      "exec",
+      database,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "stage",
+      "-Atc",
+      "SELECT name FROM knex_migrations ORDER BY name",
+    );
+  const postgresBaselineMigrations = postgresMigrations();
   stopApp();
   const dump = docker("exec", database, "pg_dump", "-U", "postgres", "stage");
   startApp(candidate, pgVolume, uri);
   await ready();
   await json(base, `/api/buckets?serverId=${pgSaved.id}`);
+  const postgresUpgradeMigrated = postgresMigrations() !== postgresBaselineMigrations;
   await profile(pgSaved.id, 16, "postgres");
   await json(base, `/api/servers/${pgSaved.id}`, {
     method: "PUT",
@@ -837,11 +867,13 @@ try {
     body: JSON.stringify({ ...update, name: "PostgreSQL candidate" }),
   });
   stopApp();
-  startApp(baseline, pgVolume, uri);
-  await ready();
-  assert.equal((await json(base, "/api/servers"))[0].name, "PostgreSQL candidate");
-  await json(base, `/api/buckets?serverId=${pgSaved.id}`);
-  stopApp();
+  if (!postgresUpgradeMigrated) {
+    startApp(baseline, pgVolume, uri);
+    await ready();
+    assert.equal((await json(base, "/api/servers"))[0].name, "PostgreSQL candidate");
+    await json(base, `/api/buckets?serverId=${pgSaved.id}`);
+    stopApp();
+  }
   docker("exec", database, "createdb", "-U", "postgres", "stage_restore");
   execFileSync(
     "docker",
@@ -859,12 +891,22 @@ try {
     ],
     { input: dump, stdio: ["pipe", "pipe", "pipe"] },
   );
-  startApp(candidate, pgVolume, "postgresql://postgres@database/stage_restore");
+  const restoredUri = "postgresql://postgres@database/stage_restore";
+  if (postgresUpgradeMigrated) {
+    startApp(baseline, pgVolume, restoredUri);
+    await ready();
+    assert.equal((await json(base, "/api/servers"))[0].name, "Baseline configuration");
+    await json(base, `/api/buckets?serverId=${pgSaved.id}`);
+    stopApp();
+  }
+  startApp(candidate, pgVolume, restoredUri);
   await ready();
   assert.equal((await json(base, "/api/servers"))[0].name, "Baseline configuration");
   await json(base, `/api/buckets?serverId=${pgSaved.id}`);
   report.checks.push(
-    "PostgreSQL production images promote and roll back with preserved credentials",
+    postgresUpgradeMigrated
+      ? "PostgreSQL rollback across schema versions restores the pre-upgrade dump"
+      : "PostgreSQL production images promote and roll back with preserved credentials",
     "pg_dump restores into an empty database using the matching key",
   );
   report.passed = true;

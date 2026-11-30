@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 export class CredentialCipher {
   constructor(private key: Buffer) {}
@@ -25,6 +25,12 @@ export class CredentialCipher {
       cipher.update(Buffer.from(ciphertext, "base64")),
       cipher.final(),
     ]).toString("utf8");
+  }
+  revision(value: string) {
+    return createHmac("sha256", this.key)
+      .update("stiva:managed-revision:v1:")
+      .update(value)
+      .digest("hex");
   }
   clear() {
     this.key.fill(0);

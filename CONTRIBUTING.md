@@ -48,7 +48,7 @@ pnpm test:coverage
 pnpm build
 ```
 
-For interface changes, install all three browser engines and run the browser suite. Playwright builds and starts its
+For interface changes, install both configured browser engines and run the browser suite. Playwright builds and starts its
 own production test server on port 4173:
 
 ```sh
@@ -87,6 +87,45 @@ Some tests are conditional: PostgreSQL tests require `STIVA_TEST_DB_URI` (set by
 versioned S3 tests require `STIVA_TEST_VERSIONED_S3`, with optional `STIVA_TEST_ACCESS_KEY` and
 `STIVA_TEST_SECRET_KEY`. Use a disposable endpoint for live tests; they create and delete resources.
 Mention skipped or unavailable checks in your pull request.
+
+## Provider and identity acceptance tests
+
+`pnpm test:s3` runs the versioned MinIO fixture and a compatibility probe. Probe output identifies
+the provider and distinguishes verified capabilities from results that need investigation. To
+probe AWS S3 or Ceph RGW, run `pnpm test:provider` with these settings:
+
+- `STIVA_PROVIDER_ENDPOINT`, `STIVA_PROVIDER_LABEL` (include the version), `STIVA_PROVIDER_REGION`
+  and `STIVA_PROVIDER_BUCKET` (a disposable, unversioned bucket).
+- `STIVA_TEST_ACCESS_KEY`, `STIVA_TEST_SECRET_KEY` and, if needed, `STIVA_PROVIDER_SESSION_TOKEN`.
+- `STIVA_PROVIDER_PATH_STYLE=false` for virtual-host addressing. To fail on a required capability,
+  set `STIVA_PROVIDER_REQUIRE` to a comma-separated list of names printed by the probe.
+
+The probe creates uniquely named keys and attempts to clean them up before exiting. Check its
+output before enabling conditional writes, copy, or checksum options.
+
+`pnpm test:aws:live` checks a managed AWS web-identity connection with a pre-existing nonempty
+test object and an AWS-generated Inventory snapshot. Set `STIVA_AWS_LIVE_CONFIG`,
+`STIVA_AWS_LIVE_SERVER_ID`, `STIVA_AWS_LIVE_BUCKET`, `STIVA_AWS_LIVE_KEY`,
+`STIVA_AWS_LIVE_INVENTORY_BUCKET` and `STIVA_AWS_LIVE_MANIFEST`. It reads these resources.
+
+`pnpm test:oidc` runs interactive login against a staging deployment using the Nginx, OAuth2 Proxy
+and Keycloak configuration. Set `STIVA_OIDC_URL` plus `STIVA_OIDC_VIEWER_USER`,
+`STIVA_OIDC_VIEWER_PASSWORD`, `STIVA_OIDC_ADMIN_USER` and `STIVA_OIDC_ADMIN_PASSWORD` for
+dedicated test users. The test configuration disables traces, videos, and screenshots. To create a
+disposable local identity stack instead, first build the `stiva-browser` image and then run
+`pnpm test:oidc:local` with Docker running and port 18443 free.
+
+### Local acceptance baseline
+
+| Environment                                      | Verified                                                                                                                  | Open                                                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MinIO community fixture `RELEASE.2025-10-15`     | Listing, version history, Range, multipart, Stiva upload resume and SHA-256                                               | Conditional copy and deletion accepted conflicting requests. Conditional PUT and multipart completion did not meet the probe expectations. Keep the conditional options disabled for this fixture. |
+| Keycloak 26.4.7, OAuth2 Proxy 7.12.0, Nginx 1.28 | Viewer and admin browser login, role enforcement and admin audit access                                                   | Deployment-specific settings on external installations                                                                                                                                             |
+| Docker staging, baseline `342886e`               | Production container smoke, SQLite and PostgreSQL promotion and recovery, storage cancellation, monitoring and load gates | AWS S3 and Ceph RGW require dedicated external fixtures                                                                                                                                            |
+
+On the local MinIO fixture, a listing with 12 folder prefixes issued 13 `ListObjectsV2` calls.
+The local staging run reached about 10.5 ms maximum read p95 across the three load profiles and
+about 277 MiB peak memory. These measurements describe the isolated fixture workload.
 
 ## Pull requests
 

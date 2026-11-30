@@ -188,6 +188,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1179.0
         version: 3.1179.0
+      '@aws-sdk/credential-provider-web-identity':
+        specifier: 3.972.92
+        version: 3.972.92
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1179.0
         version: 3.1179.0
@@ -207,8 +210,8 @@ importers:
         specifier: ^3.3.0
         version: 3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@10.2.2)
       lucide-react:
-        specifier: ^1.83.0
-        version: 1.83.0(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.84.0
+        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -1446,8 +1449,8 @@ packages:
   lodash@4.18.1:
     resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
 
-  lucide-react@1.83.0:
-    resolution: {integrity: sha512-bYosQeQphbbNtdWT4DvY1/wlen2CcsZEQI/pMykcQ8twiu+T7m7cY7s8hOTJiMEAs3nUxCkeCxTe4ohczS5jhA==}
+  lucide-react@1.84.0:
+    resolution: {integrity: sha512-kTIK/SVxMHW/d7hpjgleufRON3s6iWOvv7w9C8AeGQDYM4tDyWp58xltDHzlh7+x2uydNevrr7FgiAv0/dynLA==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -2884,7 +2887,7 @@ snapshots:
 
   lodash@4.18.1: {}
 
-  lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1):
+  lucide-react@1.84.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:

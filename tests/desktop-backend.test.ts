@@ -40,3 +40,38 @@ test("desktop listener requires its token for reads, writes and static content",
   }
   await assert.rejects(fetch(`${backend.origin}/api/health/live`));
 });
+
+test("desktop favorites persist across sessions and require the current desktop token", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "stiva-desktop-favorites-"));
+  const endpoint = "/api/preferences/favorites";
+  const favorites = [{ serverId: "local-storage", bucket: "documents", prefix: "team/" }];
+  const token = randomBytes(32).toString("hex");
+  let backend = await startDesktop(directory, path.resolve("dist/web"), token);
+  try {
+    const first = await fetch(backend.origin + endpoint, {
+      headers: { "x-stiva-desktop-token": token },
+    });
+    assert.deepEqual(await first.json(), []);
+    const saved = await fetch(backend.origin + endpoint, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-stiva-desktop-token": token },
+      body: JSON.stringify(favorites),
+    });
+    assert.equal(saved.status, 204);
+    await backend.close();
+    const nextToken = randomBytes(32).toString("hex");
+    backend = await startDesktop(directory, path.resolve("dist/web"), nextToken);
+    assert.equal(
+      (await fetch(backend.origin + endpoint, { headers: { "x-stiva-desktop-token": token } }))
+        .status,
+      403,
+    );
+    const reopened = await fetch(backend.origin + endpoint, {
+      headers: { "x-stiva-desktop-token": nextToken },
+    });
+    assert.deepEqual(await reopened.json(), favorites);
+  } finally {
+    await backend.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -12,6 +12,7 @@ export function WorkspaceHeader({
   sidebarToggle,
   setSidebar,
   switchServer,
+  canManage,
   setManager,
 }: {
   servers: Server[];
@@ -21,6 +22,7 @@ export function WorkspaceHeader({
   sidebarToggle: Ref<HTMLButtonElement>;
   setSidebar: Dispatch<SetStateAction<boolean>>;
   switchServer: (id: string) => void;
+  canManage: boolean;
   setManager: Dispatch<SetStateAction<boolean>>;
 }) {
   return (
@@ -82,6 +84,7 @@ export function WorkspaceHeader({
           type="button"
           className="button secondary manage-button"
           aria-label="Manage servers"
+          disabled={!canManage}
           onClick={() => setManager(true)}
         >
           <Settings2 size={15} />

@@ -6,6 +6,7 @@ import {
   Eye,
   Folder,
   Info,
+  Pencil,
   Trash2,
 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
@@ -14,11 +15,15 @@ import type { WorkspaceModal } from "../types";
 import { Empty, FileIcon } from "./Primitives";
 
 export function ObjectRows({
+  canAdminister,
+  canCopy,
+  canRename,
   objects,
   folders,
   bucket,
   prefix,
   parts,
+  initialPrefix,
   filter,
   selected,
   setSelected,
@@ -26,11 +31,15 @@ export function ObjectRows({
   setModal,
   signed,
 }: {
+  canAdminister: boolean;
+  canCopy: boolean;
+  canRename: boolean;
   objects: S3Object[];
   folders: string[];
   bucket: string;
   prefix: string;
   parts: string[];
+  initialPrefix: string;
   filter: string;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
@@ -55,7 +64,7 @@ export function ObjectRows({
                       visibleKeys.some((key) => selected.has(key)) &&
                       !visibleKeys.every((key) => selected.has(key));
                 }}
-                disabled={!visibleKeys.length}
+                disabled={(!canAdminister && !canCopy) || !visibleKeys.length}
                 onChange={(event) =>
                   setSelected((current) => {
                     const next = new Set(current);
@@ -75,7 +84,7 @@ export function ObjectRows({
           </tr>
         </thead>
         <tbody>
-          {!!prefix && (
+          {!!prefix && prefix !== initialPrefix && (
             <tr>
               <td />
               <td>
@@ -116,6 +125,7 @@ export function ObjectRows({
                   <button
                     type="button"
                     className="icon-button delete-action"
+                    disabled={!canAdminister}
                     title={`Delete folder and contents ${key}`}
                     onClick={() =>
                       setModal({
@@ -135,6 +145,7 @@ export function ObjectRows({
               <td className="checkbox-cell">
                 <input
                   type="checkbox"
+                  disabled={!canAdminister && !canCopy}
                   aria-label={`Select ${object.key}`}
                   checked={selected.has(object.key)}
                   onChange={() =>
@@ -181,9 +192,30 @@ export function ObjectRows({
                   >
                     <Eye size={15} />
                   </button>
+                  {canCopy && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={`Copy object ${object.key}`}
+                      onClick={() => setModal({ type: "copy-object", key: object.key })}
+                    >
+                      <Copy size={15} />
+                    </button>
+                  )}
+                  {canRename && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={`Rename object ${object.key}`}
+                      onClick={() => setModal({ type: "rename-object", key: object.key })}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="icon-button"
+                    disabled={!canAdminister}
                     title="Copy presigned URL"
                     onClick={() => void signed(object)}
                   >
@@ -214,6 +246,7 @@ export function ObjectRows({
                   <button
                     type="button"
                     className="icon-button delete-action"
+                    disabled={!canAdminister}
                     title={`Delete ${object.key}`}
                     onClick={() =>
                       setModal({

@@ -1,4 +1,4 @@
-import type { DeletionResult } from "../../shared/contracts";
+import type { DeletionResult, IntegrityStatus } from "../../shared/contracts";
 
 export type {
   Bucket,
@@ -71,7 +71,7 @@ export function uploadFile(
   signal: AbortSignal,
   progress: (value: number) => void,
 ) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<IntegrityStatus>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
@@ -83,7 +83,28 @@ export function uploadFile(
     };
     xhr.onload = () => {
       finish();
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      let result: { integrity?: string; error?: { code?: string; message?: string } } = {};
+      try {
+        result = JSON.parse(xhr.responseText) ?? {};
+      } catch {
+        /* S3 direct uploads may have an empty or XML response. */
+      }
+      if (xhr.status >= 200 && xhr.status < 300)
+        resolve(result.integrity === "verified" ? "verified" : "unavailable");
+      else if (result.error?.code === "CHECKSUM_MISMATCH")
+        reject(
+          new ApiError(
+            xhr.status,
+            "CHECKSUM_MISMATCH",
+            result.error.message ?? "Checksum verification failed.",
+          ),
+        );
+      else if (xhr.status === 409 || xhr.status === 412)
+        reject(
+          new Error(
+            "Upload conflict. Refresh the destination and verify the object before retrying.",
+          ),
+        );
       else
         reject(
           new Error(

@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import React, { useEffect, useId, useRef, useState } from "react";
+import type { IntegrityStatus } from "../../../shared/contracts";
 import {
   api,
   bucketPath,
@@ -22,6 +23,7 @@ import {
 } from "../api";
 import { Dialog } from "../Dialog";
 import { Empty, Loading } from "./Primitives";
+import { ObjectTags } from "./StorageInspection";
 export function LinkModal({ signed, onClose }: { signed: Signed; onClose: () => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
@@ -201,6 +203,7 @@ export function InspectModal({
   bucket,
   object,
   preview,
+  verifyChecksum,
   onClose,
   onCopy,
   onVersions,
@@ -209,10 +212,29 @@ export function InspectModal({
   bucket: string;
   object: S3Object;
   preview: boolean;
+  verifyChecksum?: boolean;
   onClose: () => void;
-  onCopy: () => void;
+  onCopy?: () => void;
   onVersions: () => void;
 }) {
+  const [integrity, setIntegrity] = useState<IntegrityStatus | "checking">();
+  const checksumRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => checksumRequest.current?.abort(), []);
+  async function verify() {
+    const controller = new AbortController();
+    checksumRequest.current = controller;
+    setIntegrity("checking");
+    try {
+      const result = await api<{ integrity: IntegrityStatus }>(
+        `${bucketPath(bucket)}/objects/checksum?${new URLSearchParams({ key: object.key })}`,
+        { signal: controller.signal },
+        serverId,
+      );
+      if (!controller.signal.aborted) setIntegrity(result.integrity);
+    } catch {
+      if (!controller.signal.aborted) setIntegrity("failed");
+    }
+  }
   const panelId = useId();
   const previewTab = useRef<HTMLButtonElement>(null);
   const detailsTab = useRef<HTMLButtonElement>(null);
@@ -393,12 +415,37 @@ export function InspectModal({
           <p className="error-text">{error}</p>
         )}
       </div>
+      <ObjectTags serverId={serverId} bucket={bucket} objectKey={object.key} />
+      {verifyChecksum && (
+        <div>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => void verify()}
+            disabled={integrity === "checking"}
+          >
+            Verify stored checksum
+          </button>
+          {integrity && (
+            <p role="status">
+              {
+                {
+                  checking: "Reading object for checksum verification…",
+                  verified: "SHA-256 verified",
+                  failed: "Checksum verification failed",
+                  unavailable: "Checksum unavailable for this object",
+                }[integrity]
+              }
+            </p>
+          )}
+        </div>
+      )}
       <div className="inspect-footer">
         <button type="button" className="button secondary" onClick={onVersions}>
           <History size={15} />
           Versions
         </button>
-        <button type="button" className="button secondary" onClick={onCopy}>
+        <button type="button" className="button secondary" onClick={onCopy} disabled={!onCopy}>
           <Copy size={15} />
           Copy presigned URL
         </button>

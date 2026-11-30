@@ -3,14 +3,15 @@ import type { ServerInput } from "./store.js";
 
 export function makeS3(
   input: Pick<ServerInput, "endpoint_url" | "region" | "force_path_style">,
-  credentials: { accessKeyId: string; secretAccessKey: string },
+  credentials: NonNullable<S3ClientConfig["credentials"]>,
+  maxAttempts = 2,
 ) {
   const options: S3ClientConfig = {
     endpoint: input.endpoint_url,
     region: input.region,
     forcePathStyle: input.force_path_style,
     credentials,
-    maxAttempts: 2,
+    maxAttempts,
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
     requestHandler: {

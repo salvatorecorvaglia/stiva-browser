@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
@@ -51,6 +52,29 @@ test("empty workspace, server CRUD, bucket and folder navigation, search and saf
   await page.getByLabel("Search this page").fill("photo");
   await expect(page.getByRole("button", { name: "hello.txt", exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
+  await page.route("**/api/buckets/project-assets/objects?*startsWith=arch*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        prefixes: [],
+        objects: [
+          {
+            key: query.has("continuationToken") ? "archive/second.txt" : "archive/first.txt",
+            size: 5,
+          },
+        ],
+        next_token: query.has("continuationToken") ? null : "opaque-page-two",
+      },
+    });
+  });
+  await page.getByLabel("Object key starts with").fill("arch");
+  await page.getByRole("button", { name: "Search folder tree" }).click();
+  await expect(page.getByRole("button", { name: "archive/first.txt", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("button", { name: "archive/second.txt", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear prefix search" }).click();
+  await expect(page.getByRole("button", { name: "hello.txt", exact: true })).toBeVisible();
+
   await page.getByRole("button", { name: "documents", exact: true }).click();
   await expect(page.getByRole("button", { name: "notes.txt", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Parent folder" }).click();
@@ -818,4 +842,546 @@ test("partial deletion keeps full failure details available until dismissed", as
   expect(audit.violations).toEqual([]);
   await page.getByRole("button", { name: "Close results" }).click();
   await expect(results).not.toBeVisible();
+});
+
+test("a direct bucket opens at its configured prefix", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Scoped storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser-access",
+      secret_key: "browser-secret",
+      direct_buckets: [{ name: "project-assets", prefix: "documents/" }],
+    },
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await expect(page.getByRole("button", { name: "notes.txt", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Parent folder" })).toHaveCount(0);
+});
+
+test("a favorite survives reload and can be opened or removed", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Favorite storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser-access",
+      secret_key: "browser-secret",
+    },
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "documents", exact: true }).click();
+  const favorite = page.getByRole("button", { name: "Favorite this location" });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  const favorites = page.getByRole("navigation", { name: "Favorites" });
+  await favorites.getByRole("button", { name: /^project-assets\/documents\// }).click();
+  await expect(page.getByRole("button", { name: "notes.txt", exact: true })).toBeVisible();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+  await favorites
+    .getByRole("button", { name: "Remove favorite project-assets/documents/" })
+    .click();
+  await expect(favorites).toHaveCount(0);
+  await expect(favorite).toHaveAttribute("aria-pressed", "false");
+});
+
+test("viewer controls prevent writes while keeping object inspection available", async ({
+  page,
+}) => {
+  const response = await page.request.post("/api/servers", {
+    data: {
+      name: "Read only",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "reader",
+      secret_key: "secret",
+    },
+  });
+  const server = await response.json();
+  await page.route("**/api/access", (route) =>
+    route.fulfill({
+      json: { grants: [{ role: "viewer", serverId: server.id, bucket: "project-assets" }] },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await expect(page.getByRole("button", { name: "Manage servers" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Upload files" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "New folder" })).toBeDisabled();
+  await page.getByRole("button", { name: "hello.txt", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Copy presigned URL", exact: true }).last(),
+  ).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Download", exact: true })).toBeVisible();
+});
+
+test("a workspace administrator can inspect audit events", async ({ page }) => {
+  await page.route("**/api/access", (route) =>
+    route.fulfill({ json: { grants: [{ role: "admin" }] } }),
+  );
+  await page.route("**/api/audit", (route) =>
+    route.fulfill({
+      json: {
+        events: [
+          {
+            id: "audit-fixture",
+            created_at: "2026-11-20T12:00:00.000Z",
+            issuer: "https://identity.example.org/realms/test",
+            subject: "operator-subject",
+            operation: "POST /api/presigned-url/download",
+            server_id: "managed:primary",
+            bucket: "documents",
+            outcome: "link-issued",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Workspace audit" }).click();
+  const audit = page.getByRole("dialog", { name: "Workspace audit" });
+  await expect(audit.getByRole("cell", { name: "operator-subject" })).toBeVisible();
+  await expect(audit.getByRole("cell", { name: "link-issued" })).toBeVisible();
+  await expect(audit.getByRole("cell", { name: "audit-fixture" })).toBeVisible();
+});
+
+test("a protected upload signs with the observed destination condition", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Protected storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/servers", async (route) => {
+    const result = await route.fetch();
+    const servers = await result.json();
+    await route.fulfill({
+      json: servers.map((server: object) => ({ ...server, conditional_writes: true })),
+    });
+  });
+  await page.route("**/api/buckets/*/objects/metadata?*", (route) =>
+    route.fulfill({ status: 404, json: { error: { message: "Object not found" } } }),
+  );
+  await page.route("**/api/presigned-url/upload", (route) =>
+    route.fulfill({
+      json: {
+        url: "http://127.0.0.1:4173/protected-upload",
+        required_headers: { "If-None-Match": "*" },
+      },
+    }),
+  );
+  await page.route("**/protected-upload", (route) => route.fulfill({ status: 412 }));
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await expect(page.getByRole("button", { name: "Upload files", exact: true })).toBeEnabled();
+  const signing = page.waitForRequest("**/api/presigned-url/upload");
+  const upload = page.waitForRequest("**/protected-upload");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "new.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello"),
+  });
+  expect((await signing).headers()["if-none-match"]).toBe("*");
+  expect((await upload).headers()["if-none-match"]).toBe("*");
+  await expect(page.getByText("Upload conflict.", { exact: false })).toBeVisible();
+});
+
+test("copy an object to a second bucket through the protected copy dialog", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Copy storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/servers", async (route) => {
+    const result = await route.fetch();
+    const servers = await result.json();
+    await route.fulfill({
+      json: servers.map((server: object) => ({ ...server, conditional_copy: true })),
+    });
+  });
+  await page.route("**/api/buckets/project-assets/objects/copy", (route) =>
+    route.fulfill({ status: 201, json: { bucket: "backups", key: "archive/hello.txt" } }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "Copy object hello.txt" }).click();
+  const dialog = page.getByRole("dialog", { name: "Copy object" });
+  await dialog.getByLabel("Destination bucket").selectOption("backups");
+  await dialog.getByLabel("Destination key").fill("archive/hello.txt");
+  const saving = page.waitForRequest("**/api/buckets/project-assets/objects/copy");
+  await dialog.getByRole("button", { name: "Copy object" }).click();
+  expect((await saving).postDataJSON()).toEqual({
+    key: "hello.txt",
+    destination: { bucket: "backups", key: "archive/hello.txt" },
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Copied to backups/archive/hello.txt")).toBeVisible();
+});
+
+test("rename displays both keys when the copy succeeds and the source stays", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Rename storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/servers", async (route) => {
+    const result = await route.fetch();
+    const servers = await result.json();
+    await route.fulfill({
+      json: servers.map((server: object) => ({
+        ...server,
+        conditional_copy: true,
+        conditional_writes: true,
+      })),
+    });
+  });
+  await page.route("**/api/buckets/project-assets/objects/rename", (route) =>
+    route.fulfill({
+      json: {
+        source: { bucket: "project-assets", key: "hello.txt" },
+        destination: { bucket: "project-assets", key: "renamed.txt" },
+        source_status: "retained",
+      },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "Rename object hello.txt" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename object" });
+  await expect(dialog.getByLabel("Destination bucket")).toHaveCount(0);
+  await dialog.getByLabel("Destination key").fill("renamed.txt");
+  const saving = page.waitForRequest("**/api/buckets/project-assets/objects/rename");
+  await dialog.getByRole("button", { name: "Rename object" }).click();
+  expect((await saving).postDataJSON()).toEqual({
+    key: "hello.txt",
+    destination: { bucket: "project-assets", key: "renamed.txt" },
+  });
+  await expect(page.getByRole("alert")).toHaveText(
+    /Copy succeeded: project-assets\/renamed\.txt\. Source kept: project-assets\/hello\.txt\./,
+  );
+});
+
+test("batch copy displays each file outcome to an operator", async ({ page }) => {
+  const response = await page.request.post("/api/servers", {
+    data: {
+      name: "Batch storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  const server = await response.json();
+  await page.route("**/api/servers", async (route) => {
+    const result = await route.fetch();
+    const servers = await result.json();
+    await route.fulfill({
+      json: servers.map((item: object) => ({ ...item, conditional_copy: true })),
+    });
+  });
+  await page.route("**/api/access", (route) =>
+    route.fulfill({
+      json: {
+        grants: [
+          { role: "viewer", serverId: server.id, bucket: "project-assets" },
+          { role: "operator", serverId: server.id, bucket: "backups" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/buckets/project-assets/objects/copy-batch", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { sourceKey: "hello.txt", destinationKey: "archive/hello.txt", outcome: "copied" },
+          { sourceKey: "photo.png", destinationKey: "archive/photo.png", outcome: "conflict" },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("checkbox", { name: "Select all files on this page" }).check();
+  await page.getByRole("button", { name: "Copy (2)", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Copy selected files" });
+  await expect(dialog.getByLabel("Destination bucket")).toHaveValue("backups");
+  await dialog.getByLabel("Destination prefix").fill("archive/");
+  const request = page.waitForRequest("**/api/buckets/project-assets/objects/copy-batch");
+  await dialog.getByRole("button", { name: "Copy 2 files" }).click();
+  expect((await request).postDataJSON()).toEqual({
+    keys: ["hello.txt", "photo.png"],
+    sourcePrefix: "",
+    destination: { bucket: "backups", prefix: "archive/" },
+  });
+  await expect(dialog.getByRole("status")).toHaveText("1 of 2 copied to backups.");
+  await expect(dialog.getByRole("row", { name: /photo\.png.*Conflict/ })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: /hello\.txt.*Copied/ })).toBeVisible();
+});
+
+test("desktop upload resume sends only the missing part", async ({ page }) => {
+  const response = await page.request.post("/api/servers", {
+    data: {
+      name: "Resume storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  const partSize = 8 * 1024 * 1024;
+  const original = Buffer.alloc(partSize + 1, 97);
+  const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest();
+  const fingerprint = hash(
+    Buffer.concat([hash(original.subarray(0, partSize)), hash(original.subarray(partSize))]),
+  ).toString("hex");
+  await page.route("**/api/access", (route) =>
+    route.fulfill({ json: { grants: null, resumableUploads: true } }),
+  );
+  await page.route("**/api/resumable-uploads", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "saved",
+          bucket: "project-assets",
+          key: "original.txt",
+          size: original.length,
+          partSize,
+          fingerprint,
+          expiresAt: Date.now() + 60000,
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/resumable-uploads/saved/status", (route) =>
+    route.fulfill({ json: { parts: [1] } }),
+  );
+  const uploaded: string[] = [];
+  await page.route("**/api/resumable-uploads/saved/part?*", (route) => {
+    uploaded.push(new URL(route.request().url()).searchParams.get("number") ?? "");
+    return route.fulfill({ json: {} });
+  });
+  await page.route("**/api/resumable-uploads/saved/complete", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "Resumable uploads" }).click();
+  const input = page.getByLabel("Choose the same file to resume original.txt");
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({
+    name: "different.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("different"),
+  });
+  await expect(page.getByRole("alert")).toHaveText("Choose the original nonempty file.");
+  await input.setInputFiles({ name: "original.txt", mimeType: "text/plain", buffer: original });
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Upload complete.");
+  expect(uploaded).toEqual(["2"]);
+});
+
+test("object inspector displays a stored checksum verification result", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Checksum storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/servers", async (route) => {
+    const result = await route.fetch();
+    const servers = await result.json();
+    await route.fulfill({
+      json: servers.map((server: object) => ({ ...server, verify_checksums: true })),
+    });
+  });
+  let integrity = "verified";
+  await page.route("**/api/buckets/project-assets/objects/checksum?*", (route) =>
+    route.fulfill({ json: { integrity } }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "hello.txt", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const verify = dialog.getByRole("button", { name: "Verify stored checksum" });
+  await verify.click();
+  await expect(dialog.getByRole("status")).toHaveText("SHA-256 verified");
+  integrity = "unavailable";
+  await verify.click();
+  await expect(dialog.getByRole("status")).toHaveText("Checksum unavailable for this object");
+});
+
+test("storage inspection shows available sections when lifecycle access is denied", async ({
+  page,
+}) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Inspection storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/buckets/project-assets/settings", (route) =>
+    route.fulfill({
+      json: {
+        versioning: { status: "available", data: { state: "Enabled" } },
+        lifecycle: { status: "denied" },
+      },
+    }),
+  );
+  await page.route("**/api/buckets/project-assets/objects/tags?*", (route) =>
+    route.fulfill({
+      json: { status: "available", data: [{ key: "team", value: "storage" }] },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "Bucket settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Bucket settings" });
+  await expect(settings.getByRole("region", { name: "Versioning" })).toContainText("Enabled");
+  await expect(settings.getByRole("region", { name: "Lifecycle rules" })).toContainText(
+    "do not have permission",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "hello.txt", exact: true }).click();
+  const inspector = page.getByRole("dialog");
+  await inspector.getByRole("button", { name: "Show object tags" }).click();
+  const tags = inspector.getByRole("region", { name: "Object tags" });
+  await expect(tags).toContainText("team");
+  await expect(tags).toContainText("storage");
+});
+
+test("a partial prefix report exposes its limits in the downloaded CSV", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Report storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/buckets/project-assets/prefix-report?*", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("prefix")).toBe("documents/");
+    return route.fulfill({
+      json: {
+        generatedAt: "2026-11-29T10:00:00.000Z",
+        incomplete: "object_limit",
+        totalBytes: "42",
+        unknownSizes: 0,
+        objects: [
+          { key: "documents/notes.txt", size: 42, modified: null, storageClass: "STANDARD" },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "documents", exact: true }).click();
+  await page.getByRole("button", { name: "Prefix report" }).click();
+  const dialog = page.getByRole("dialog", { name: "Prefix report" });
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Partial report. The object limit was reached.",
+  );
+  const pending = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download CSV" }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("stiva-prefix-report.csv");
+  let csv = "";
+  for await (const chunk of await download.createReadStream()) csv += chunk.toString();
+  expect(csv).toContain('"documents/notes.txt","42","","STANDARD","documents/","object_limit"');
+});
+
+test("inventory displays a snapshot and links its destination files", async ({ page }) => {
+  await page.request.post("/api/servers", {
+    data: {
+      name: "Inventory storage",
+      endpoint_url: "http://127.0.0.1:9000",
+      access_key: "browser",
+      secret_key: "secret",
+    },
+  });
+  await page.route("**/api/buckets/project-assets/settings", (route) =>
+    route.fulfill({
+      json: {
+        versioning: { status: "available", data: { state: "Unversioned" } },
+        lifecycle: { status: "available", data: [] },
+      },
+    }),
+  );
+  const key = "project-assets/daily/2026-11-29T10-00Z/manifest.json";
+  const file = "project-assets/daily/data/example.csv.gz";
+  await page.route("**/api/buckets/project-assets/inventory?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("bucket")).toBe("backups");
+    expect(query.get("key")).toBe(key);
+    return route.fulfill({
+      json: {
+        sourceBucket: "project-assets",
+        destinationBucket: "backups",
+        snapshotAt: "2026-11-29T10:00:00.000Z",
+        format: "CSV",
+        schema: "Bucket, Key",
+        files: [{ key: file, size: 42 }],
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Buckets" })
+    .getByRole("button", { name: "project-assets" })
+    .click();
+  await page.getByRole("button", { name: "Bucket settings" }).click();
+  await page.getByRole("button", { name: "Open S3 Inventory" }).click();
+  const dialog = page.getByRole("dialog", { name: "S3 Inventory" });
+  await dialog.getByLabel("Inventory destination bucket").fill("backups");
+  await dialog.getByLabel("Manifest key").fill(key);
+  await dialog.getByRole("button", { name: "Read manifest" }).click();
+  await expect(dialog.locator("time")).toHaveAttribute("datetime", "2026-11-29T10:00:00.000Z");
+  const url = await dialog.getByRole("link", { name: file }).getAttribute("href");
+  const query = new URL(url ?? "", "http://localhost").searchParams;
+  expect(query.get("bucket")).toBe("backups");
+  expect(query.get("key")).toBe(file);
 });

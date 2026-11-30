@@ -1,0 +1,16 @@
+{
+  "issuer": "https://id.example.org/realms/workspace",
+  "proxyAddresses": ["127.0.0.1"],
+  "auditRetentionDays": 30,
+  "users": [
+    { "subject": "ADMIN_SUBJECT", "grants": [{ "role": "admin" }] },
+    {
+      "subject": "EDITOR_SUBJECT",
+      "grants": [{ "role": "operator", "serverId": "managed:primary", "bucket": "documents" }]
+    },
+    {
+      "subject": "READER_SUBJECT",
+      "grants": [{ "role": "viewer", "serverId": "managed:primary", "bucket": "public-documents" }]
+    }
+  ]
+}

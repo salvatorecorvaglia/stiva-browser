@@ -25,6 +25,7 @@ export function VersionsModal({
   prefix,
   objectKey,
   deleted = false,
+  canAdminister,
   onClose,
   onChange,
 }: {
@@ -33,6 +34,7 @@ export function VersionsModal({
   prefix: string;
   objectKey?: string;
   deleted?: boolean;
+  canAdminister: boolean;
   onClose: () => void;
   onChange: () => void;
 }) {
@@ -298,21 +300,24 @@ export function VersionsModal({
                   <td>{date(version.last_modified)}</td>
                   <td>
                     <div className="row-actions">
-                      {showDeleted && version.is_delete_marker && version.is_latest && (
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={working}
-                          onClick={() => {
-                            setKeyInput(version.key);
-                            setExactKey(version.key);
-                            setShowDeleted(false);
-                          }}
-                        >
-                          <RotateCcw size={15} />
-                          Choose version to restore
-                        </button>
-                      )}
+                      {canAdminister &&
+                        showDeleted &&
+                        version.is_delete_marker &&
+                        version.is_latest && (
+                          <button
+                            type="button"
+                            className="button secondary"
+                            disabled={working}
+                            onClick={() => {
+                              setKeyInput(version.key);
+                              setExactKey(version.key);
+                              setShowDeleted(false);
+                            }}
+                          >
+                            <RotateCcw size={15} />
+                            Choose version to restore
+                          </button>
+                        )}
                       {!version.is_delete_marker && (
                         <>
                           <a
@@ -332,7 +337,7 @@ export function VersionsModal({
                             type="button"
                             className="icon-button"
                             title={`Restore version ${version.version_id}`}
-                            disabled={working}
+                            disabled={working || !canAdminister}
                             onClick={() => {
                               setAction({ type: "restore", version });
                               setConfirmation("");
@@ -347,7 +352,7 @@ export function VersionsModal({
                         type="button"
                         className="icon-button delete-action"
                         title={`Permanently delete version ${version.version_id}`}
-                        disabled={working}
+                        disabled={working || !canAdminister}
                         onClick={() => {
                           setAction({ type: "delete", version });
                           setConfirmation("");

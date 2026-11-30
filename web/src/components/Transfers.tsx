@@ -8,6 +8,7 @@ export function Transfers(props: {
   target: UploadTarget;
   serverName: string;
   proxy: boolean;
+  conditionalWrites?: boolean;
   contextKey: string;
   notify: (text: string, error?: boolean) => void;
   onComplete: (target: UploadTarget) => void;
@@ -66,6 +67,11 @@ export function Transfers(props: {
                     ? `${item.progress}% · ${item.progress === 100 ? "Finishing…" : "Uploading"}`
                     : (item.message ?? (item.status === "done" ? "Upload complete" : "Canceled"))}
               </small>
+              {item.integrity && (
+                <small>
+                  {item.integrity === "verified" ? "SHA-256 verified" : "Checksum unavailable"}
+                </small>
+              )}
               <div
                 className="progress-track"
                 role="progressbar"

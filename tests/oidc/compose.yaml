@@ -1,0 +1,42 @@
+services:
+  edge:
+    image: nginx:1.28-alpine
+    ports: ["127.0.0.1:18443:18443"]
+    volumes:
+      - ./fixture:/fixture:ro
+      - ./fixture/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+  identity:
+    image: quay.io/keycloak/keycloak:26.4.7
+    network_mode: service:edge
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HTTP_RELATIVE_PATH: /id
+      KC_HOSTNAME: https://localhost:18443/id
+      KC_PROXY_HEADERS: xforwarded
+    volumes:
+      - ./fixture/realm.json:/opt/keycloak/data/import/realm.json:ro
+  oauth:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.12.0
+    network_mode: service:edge
+    environment:
+      OAUTH2_PROXY_COOKIE_SECRET: ${STIVA_FIXTURE_COOKIE_SECRET:?}
+    command:
+      - --http-address=127.0.0.1:4180
+      - --provider=keycloak-oidc
+      - --oidc-issuer-url=https://localhost:18443/id/realms/stiva-test
+      - --client-id=stiva
+      - --client-secret=local-oidc-fixture
+      - --redirect-url=https://localhost:18443/oauth2/callback
+      - --email-domain=*
+      - --set-xauthrequest=true
+      - --reverse-proxy=true
+      - --skip-provider-button=true
+      - --ssl-insecure-skip-verify=true
+  app:
+    image: ${CONTAINER_IMAGE:-stiva-browser}
+    network_mode: service:edge
+    environment:
+      STIVA_ACCESS_POLICY_FILE: /fixture/access.json
+      TRUST_PROXY: 127.0.0.1
+    volumes:
+      - ./fixture/access.json:/fixture/access.json:ro

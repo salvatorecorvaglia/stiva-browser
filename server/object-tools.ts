@@ -8,10 +8,12 @@ import {
 import type { Express, Request } from "express";
 import { z } from "zod";
 import {
+  type AccessRole,
   folderSchema as folder,
   keySchema as key,
   versionIdSchema as versionId,
 } from "../shared/contracts.js";
+import { strongETag } from "./conditions.js";
 import { deleteKeys } from "./deletion.js";
 import { HttpError } from "./errors.js";
 import { requestSignal } from "./resources.js";
@@ -30,6 +32,7 @@ interface Snapshot {
   bucket: string;
   prefix: string;
   keys: string[];
+  etags?: Map<string, string>;
   expires: number;
 }
 
@@ -42,6 +45,8 @@ export function registerObjectTools(
     preview: <T>(run: () => Promise<T>) => Promise<T>;
     restore: <T>(run: () => Promise<T>) => Promise<T>;
   },
+  requireDestination: (req: Request, role: AccessRole, bucket: string) => Promise<void>,
+  isProtected: (client: S3Client) => boolean,
 ) {
   const snapshots = new Map<string, Snapshot>();
   const clean = () => {
@@ -49,14 +54,16 @@ export function registerObjectTools(
   };
 
   app.get("/api/buckets/:bucket/folders/delete-preview", async (req, res) => {
+    await requireDestination(req, "admin", z.string().parse(req.params.bucket));
     await limits.preview(async () => {
       clean();
       if (snapshots.size >= 100)
         throw new HttpError(429, "Too many deletion previews. Wait five minutes and retry.");
       const prefix = folder.parse(req.query.prefix);
       const bucket = z.string().min(1).parse(req.params.bucket);
-      const { objects, scope } = await using(req, async (client) => {
+      const { objects, scope, etags } = await using(req, async (client) => {
         const all: { key: string; size: number }[] = [];
+        const etags = isProtected(client) ? new Map<string, string>() : undefined;
         let token: string | undefined;
         const seen = new Set<string>();
         const signal = AbortSignal.timeout(60000);
@@ -71,8 +78,22 @@ export function registerObjectTools(
             { abortSignal: signal },
           );
           for (const object of result.Contents ?? []) {
-            if (object.Key?.startsWith(prefix))
-              all.push({ key: object.Key, size: object.Size ?? 0 });
+            if (!object.Key?.startsWith(prefix)) continue;
+            if (etags) {
+              if (!object.ETag || !strongETag.test(object.ETag))
+                throw new HttpError(
+                  502,
+                  "Storage omitted a usable ETag. A protected deletion preview cannot be created.",
+                );
+              const previous = etags.get(object.Key);
+              if (previous && previous !== object.ETag)
+                throw new HttpError(
+                  409,
+                  "The folder changed during the preview. Refresh the preview.",
+                );
+              etags.set(object.Key, object.ETag);
+            }
+            all.push({ key: object.Key, size: object.Size ?? 0 });
           }
           if (all.length > 10000)
             throw new HttpError(
@@ -89,6 +110,7 @@ export function registerObjectTools(
         return {
           objects: [...new Map(all.map((item) => [item.key, item])).values()],
           scope: clientScope(client),
+          etags,
         };
       });
       clean();
@@ -106,6 +128,7 @@ export function registerObjectTools(
         bucket,
         prefix,
         keys: objects.map((item) => item.key),
+        etags,
         expires,
       });
       res.json({
@@ -120,6 +143,7 @@ export function registerObjectTools(
   });
 
   app.delete("/api/buckets/:bucket/folders", async (req, res) => {
+    await requireDestination(req, "admin", z.string().parse(req.params.bucket));
     const input = z
       .object({
         prefix: folder,
@@ -151,12 +175,15 @@ export function registerObjectTools(
       if (snapshots.get(input.preview_token) !== snapshot)
         throw new HttpError(409, "Deletion preview was already submitted. Preview again.");
       snapshots.delete(input.preview_token);
-      return deleteKeys(client, snapshot.bucket, snapshot.keys);
+      return deleteKeys(client, snapshot.bucket, snapshot.keys, undefined, snapshot.etags);
     });
+    if (result.errors.length)
+      res.locals.auditOutcome = result.deleted.length ? "partial" : "unconfirmed";
     res.json(result);
   });
 
   app.get("/api/buckets/:bucket/versions", async (req, res) => {
+    await requireDestination(req, "viewer", z.string().parse(req.params.bucket));
     const input = z
       .object({
         prefix: z.string().default(""),
@@ -235,6 +262,7 @@ export function registerObjectTools(
   });
 
   app.delete("/api/buckets/:bucket/versions", async (req, res) => {
+    await requireDestination(req, "admin", z.string().parse(req.params.bucket));
     const input = versionAction.parse(req.body);
     await using(req, (client) =>
       client.send(
@@ -249,6 +277,7 @@ export function registerObjectTools(
   });
 
   app.post("/api/buckets/:bucket/versions/restore", async (req, res) => {
+    await requireDestination(req, "admin", z.string().parse(req.params.bucket));
     const input = versionAction.parse(req.body);
     const bucket = z.string().parse(req.params.bucket);
     await limits.restore(async () => {

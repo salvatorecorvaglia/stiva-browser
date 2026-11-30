@@ -13,11 +13,12 @@ export function useWorkspace(
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [sidebar, setSidebar] = useState(false);
+  const [startsWith, setStartsWith] = useState("");
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modal, setModal] = useState<WorkspaceModal>(null);
   const contextVersion = useRef(0);
-  const pendingBucket = useRef<string | null>(null);
+  const pendingBucket = useRef<{ bucket: string; prefix: string } | null>(null);
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 680px)").matches);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -29,9 +30,10 @@ export function useWorkspace(
   // biome-ignore lint/correctness/useExhaustiveDependencies: configuration identity invalidates the workspace.
   useEffect(() => {
     contextVersion.current++;
-    setBucket(pendingBucket.current ?? "");
+    setBucket(pendingBucket.current?.bucket ?? "");
+    setPrefix(pendingBucket.current?.prefix ?? "");
     pendingBucket.current = null;
-    setPrefix("");
+    setStartsWith("");
     setTokens([undefined]);
     setPage(0);
     setModal(null);
@@ -48,6 +50,7 @@ export function useWorkspace(
     setPage(0);
     setTokens([undefined]);
     setFilter("");
+    setStartsWith("");
     setSelected(new Set());
     setSidebar(false);
     if (mobile) sidebarToggle.current?.focus();
@@ -77,6 +80,14 @@ export function useWorkspace(
     revision,
     sidebar,
     setSidebar,
+    startsWith,
+    searchByPrefix(value: string) {
+      setStartsWith(value);
+      setFilter("");
+      setPage(0);
+      setTokens([undefined]);
+      setSelected(new Set());
+    },
     filter,
     setFilter,
     selected,

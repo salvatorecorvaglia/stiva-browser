@@ -7,14 +7,16 @@ import {
   type S3Client,
   UploadPartCommand,
 } from "@aws-sdk/client-s3";
+import { maxMultipartPartSize, multipartPartSize } from "../shared/contracts.js";
+import { sha256, uploadIntegrity } from "./checksum.js";
 import { HttpError } from "./errors.js";
 
-const MiB = 1024 ** 2;
 export function uploadPartSize(length?: number) {
   if (length !== undefined && (!Number.isSafeInteger(length) || length < 0))
     throw new HttpError(400, "Invalid upload Content-Length");
-  const size = Math.max(8 * MiB, Math.ceil((length ?? 0) / 10000 / MiB) * MiB);
-  if (size > 16 * MiB) throw new HttpError(413, "Upload exceeds the backend limit of 156.25 GiB");
+  const size = multipartPartSize(length ?? 0);
+  if (size > maxMultipartPartSize)
+    throw new HttpError(413, "Upload exceeds the backend limit of 156.25 GiB");
   return size;
 }
 
@@ -42,7 +44,14 @@ async function* chunks(body: Readable, size: number, signal: AbortSignal) {
 /** Own all in-flight work, including abort cleanup, before the caller destroys the client. */
 export async function uploadObject(
   client: S3Client,
-  input: { bucket: string; key: string; contentType: string; length?: number },
+  input: {
+    bucket: string;
+    key: string;
+    contentType: string;
+    length?: number;
+    verifyChecksum?: boolean;
+    condition?: { IfMatch?: string; IfNoneMatch?: string };
+  },
   body: Readable,
   signal: AbortSignal,
 ) {
@@ -56,7 +65,9 @@ export async function uploadObject(
   let failure: unknown;
   let failed = false;
   const tasks = new Set<Promise<void>>();
-  const parts: { PartNumber: number; ETag: string }[] = [];
+  const parts: { PartNumber: number; ETag: string; ChecksumSHA256?: string }[] = [];
+  let committed = false;
+  let allPartsVerified = true;
   let count = 0;
   let length = 0;
   const sendPart = (data: Buffer) => {
@@ -68,6 +79,7 @@ export async function uploadObject(
       );
     const task = (async () => {
       try {
+        const checksum = input.verifyChecksum ? sha256(data) : undefined;
         const result = await client.send(
           new UploadPartCommand({
             ...params,
@@ -75,11 +87,18 @@ export async function uploadObject(
             PartNumber: number,
             Body: data,
             ContentLength: data.length,
+            ...(checksum ? { ChecksumSHA256: checksum } : {}),
           }),
           { abortSignal: stopped },
         );
         if (!result.ETag) throw new HttpError(502, "Storage omitted the uploaded-part checksum");
-        parts.push({ PartNumber: number, ETag: result.ETag });
+        if (checksum && uploadIntegrity(checksum, result.ChecksumSHA256) !== "verified")
+          allPartsVerified = false;
+        parts.push({
+          PartNumber: number,
+          ETag: result.ETag,
+          ...(checksum ? { ChecksumSHA256: checksum } : {}),
+        });
       } catch (error) {
         if (!failed) {
           failure = error;
@@ -102,15 +121,30 @@ export async function uploadObject(
         const data = first.done ? Buffer.alloc(0) : first.value;
         if (input.length !== undefined && data.length !== input.length)
           throw new HttpError(400, "Upload length does not match Content-Length");
-        await client.send(
-          new PutObjectCommand({ ...params, Body: data, ContentLength: data.length }),
+        const checksum = input.verifyChecksum ? sha256(data) : undefined;
+        const output = await client.send(
+          new PutObjectCommand({
+            ...params,
+            ...input.condition,
+            ...(checksum ? { ChecksumSHA256: checksum } : {}),
+            Body: data,
+            ContentLength: data.length,
+          }),
           { abortSignal: stopped },
         );
-        return;
+        return checksum ? uploadIntegrity(checksum, output.ChecksumSHA256) : "unavailable";
       }
-      const created = await client.send(new CreateMultipartUploadCommand(params), {
-        abortSignal: stopped,
-      });
+      const created = await client.send(
+        new CreateMultipartUploadCommand({
+          ...params,
+          ...(input.verifyChecksum
+            ? { ChecksumAlgorithm: "SHA256", ChecksumType: "COMPOSITE" }
+            : {}),
+        }),
+        {
+          abortSignal: stopped,
+        },
+      );
       uploadId = created.UploadId;
       if (!uploadId) throw new HttpError(502, "Storage omitted the multipart upload identifier");
       for (const data of [first.value as Buffer, second.value]) {
@@ -132,18 +166,30 @@ export async function uploadObject(
     stopped.throwIfAborted();
     if (input.length !== undefined && length !== input.length)
       throw new HttpError(400, "Upload length does not match Content-Length");
-    await client.send(
+    parts.sort((a, b) => a.PartNumber - b.PartNumber);
+    const output = await client.send(
       new CompleteMultipartUploadCommand({
         ...params,
         UploadId: uploadId,
-        MultipartUpload: { Parts: parts.sort((a, b) => a.PartNumber - b.PartNumber) },
+        ...input.condition,
+        ...(input.verifyChecksum ? { ChecksumType: "COMPOSITE" } : {}),
+        MultipartUpload: { Parts: parts },
       }),
       { abortSignal: stopped },
     );
+    committed = true;
+    if (input.verifyChecksum) {
+      const expected = sha256(
+        Buffer.concat(parts.map((part) => Buffer.from(part.ChecksumSHA256 ?? "", "base64"))),
+      );
+      const integrity = uploadIntegrity(expected, output.ChecksumSHA256, parts.length);
+      return allPartsVerified ? integrity : "unavailable";
+    }
+    return "unavailable";
   } catch (error) {
     controller.abort();
     await Promise.all(tasks);
-    if (uploadId) {
+    if (uploadId && !committed) {
       try {
         await client.send(new AbortMultipartUploadCommand({ ...params, UploadId: uploadId }), {
           abortSignal: AbortSignal.timeout(15000),

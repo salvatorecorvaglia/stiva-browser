@@ -6,7 +6,12 @@ import { Store } from "./store.js";
 export async function startDesktop(directory: string, staticDirectory: string, token: string) {
   if (token.length < 32) throw new Error("Desktop token is too short");
   const store = await Store.open(directory);
-  const app = createApp(store, { staticDirectory, desktopToken: token, trustProxy: false });
+  const app = createApp(store, {
+    staticDirectory,
+    desktopToken: token,
+    desktopDirectory: directory,
+    trustProxy: false,
+  });
   const server = app.listen(0, "127.0.0.1");
   try {
     await once(server, "listening");

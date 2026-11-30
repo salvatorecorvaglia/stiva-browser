@@ -6,12 +6,15 @@ import type {
   CreateMultipartUploadCommandInput,
   DeleteObjectCommandInput,
   DeleteObjectsCommandInput,
+  GetBucketLifecycleConfigurationCommandInput,
+  GetBucketVersioningCommandInput,
   GetObjectCommandInput,
   GetObjectTaggingCommandInput,
   HeadObjectCommandInput,
   ListBucketsCommandInput,
   ListObjectsV2CommandInput,
   ListObjectVersionsCommandInput,
+  ListPartsCommandInput,
   PutObjectCommandInput,
   S3Client,
   UploadPartCommandInput,
@@ -29,12 +32,15 @@ interface Inputs {
   CreateMultipartUploadCommand: CreateMultipartUploadCommandInput;
   DeleteObjectCommand: DeleteObjectCommandInput;
   DeleteObjectsCommand: DeleteObjectsCommandInput;
+  GetBucketLifecycleConfigurationCommand: GetBucketLifecycleConfigurationCommandInput;
+  GetBucketVersioningCommand: GetBucketVersioningCommandInput;
   GetObjectCommand: GetObjectCommandInput;
   GetObjectTaggingCommand: GetObjectTaggingCommandInput;
   HeadObjectCommand: HeadObjectCommandInput;
   ListBucketsCommand: ListBucketsCommandInput;
   ListObjectsV2Command: ListObjectsV2CommandInput;
   ListObjectVersionsCommand: ListObjectVersionsCommandInput;
+  ListPartsCommand: ListPartsCommandInput;
   PutObjectCommand: PutObjectCommandInput;
   UploadPartCommand: UploadPartCommandInput;
   UploadPartCopyCommand: UploadPartCopyCommandInput;

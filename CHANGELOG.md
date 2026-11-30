@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Configure direct buckets and starting prefixes for connections without permission to list all buckets. Search recursively by key prefix across pages, and save favorite buckets and folders on web and desktop.
+- Enable optional workspace identity behind an OIDC proxy, with viewer, operator, and administrator roles scoped by connection or bucket. Global administrators can review an audit log that distinguishes signed-link issuance, partial results, and unconfirmed operations.
+- Configure managed Amazon S3 connections with AWS STS web identity. Sessions renew from a projected token file, and presigned URLs expire within the signing session's lifetime.
+- Enable conditional uploads, folder creation, and recursive deletion on compatible managed connections. Add protected server-side copy for individual objects and batches of up to 50, plus same-bucket rename with separate reporting when source removal fails or remains unconfirmed.
+- Resume backend downloads using a single byte range with a strong ETag or immutable version ID. Pause and resume multipart uploads on web and desktop by reselecting the original file and reconciling saved parts with S3.
+- Enable optional SHA-256 verification for backend uploads and full downloads where supported. The object inspector can verify a stored full-object checksum for objects up to 64 MiB.
+- Read object tags, bucket versioning, MFA Delete, and lifecycle rules. Generate bounded prefix reports with CSV export and an explicit partial status, and browse verified Amazon S3 Inventory manifests with links to the original data files.
+- Add live provider probes, an AWS STS and Inventory acceptance test, and a disposable Keycloak, OAuth2 Proxy, and Nginx login fixture.
+
+### Changed
+
+- Add database migrations for direct bucket configurations and workspace audit records. Staging verifies backup restoration when rolling back across schema versions.
+- Stabilize managed connection revisions across restarts when the configuration and credential source remain the same.
+- Align the desktop AWS SDK dependencies with the server and isolate Playwright artifacts from staging reports.
+
+### Fixed
+
+- Restore the Biome quality gate by aligning its schema with the installed version and documenting the CSS cascade exceptions.
+
+### Compatibility
+
+- The MinIO community fixture verifies versioning, ranged reads, multipart upload resume, and SHA-256. Keep conditional options disabled on this fixture because it accepted conflicting copy and deletion requests.
+- Local PostgreSQL, OIDC, Docker staging, and Electron smoke tests passed. Live AWS S3 and Ceph RGW acceptance tests require dedicated test environments.
+
 ## [1.3.1] - 2026-11-20
 
 ### Added

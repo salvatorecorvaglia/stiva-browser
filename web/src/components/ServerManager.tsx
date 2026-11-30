@@ -15,6 +15,7 @@ import { Dialog } from "../Dialog";
 
 type Notice = { text: string; error?: boolean };
 const blankServer = {
+  destinations: "",
   name: "",
   endpoint_url: "",
   region: "us-east-1",
@@ -50,6 +51,10 @@ export function ServerManager({
     setForm(
       server
         ? {
+            destinations:
+              server.direct_buckets
+                ?.map(({ name, prefix }) => (prefix ? `${name}/${prefix}` : name))
+                .join("\n") ?? "",
             name: server.name,
             endpoint_url: server.endpoint_url,
             region: server.region,
@@ -63,11 +68,23 @@ export function ServerManager({
     setError("");
     setDeleting(null);
   };
-  const payload = () => ({
-    ...form,
-    access_key: form.access_key || undefined,
-    secret_key: form.secret_key || undefined,
-  });
+  const payload = () => {
+    const { destinations, ...settings } = form;
+    return {
+      ...settings,
+      direct_buckets: destinations
+        .split(/\r?\n/)
+        .filter((line) => line.trim())
+        .map((line) => {
+          const slash = line.indexOf("/");
+          return slash === -1
+            ? { name: line }
+            : { name: line.slice(0, slash), prefix: line.slice(slash + 1) || undefined };
+        }),
+      access_key: form.access_key || undefined,
+      secret_key: form.secret_key || undefined,
+    };
+  };
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setWorking(true);
@@ -138,7 +155,11 @@ export function ServerManager({
                 <span>
                   <strong>{server.name}</strong>
                   <small>
-                    {server.managed ? "Managed by configuration · " : ""}
+                    {server.authentication === "aws_web_identity"
+                      ? "AWS web identity · "
+                      : server.managed
+                        ? "Managed by configuration · "
+                        : ""}
                     {server.region}
                   </small>
                 </span>
@@ -234,6 +255,19 @@ export function ServerManager({
                   setTest(null);
                 }}
               />
+            </label>
+            <label>
+              Direct buckets (optional)
+              <textarea
+                rows={2}
+                placeholder="bucket or bucket/folder/"
+                value={form.destinations}
+                onChange={(event) => {
+                  setForm({ ...form, destinations: event.target.value });
+                  setTest(null);
+                }}
+              />
+              <small>Enter one bucket per line. Add a prefix ending in / to open there.</small>
             </label>
             <div className="form-columns">
               <label>

@@ -1,4 +1,5 @@
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { IntegrityStatus } from "../../../shared/contracts";
 import { ApiError, api, bucketPath, type Metadata, type Signed, uploadFile } from "../api";
 export interface UploadTarget {
   serverId: string;
@@ -14,6 +15,7 @@ type Transfer = {
   progress: number;
   status: "queued" | "uploading" | "done" | "error" | "canceled";
   message?: string;
+  integrity?: IntegrityStatus;
   file?: File;
   serverId: string;
   serverName: string;
@@ -27,6 +29,7 @@ export function useTransfers(props: {
   target: UploadTarget;
   serverName: string;
   proxy: boolean;
+  conditionalWrites?: boolean;
   contextKey: string;
   notify: (text: string, error?: boolean) => void;
   onComplete: (target: UploadTarget) => void;
@@ -117,8 +120,9 @@ export function useTransfers(props: {
             throw new DOMException("Upload canceled", "AbortError");
           }
           patch({ status: "uploading" });
+          const condition: Record<string, string> = {};
           try {
-            await api<Metadata>(
+            const metadata = await api<Metadata>(
               `${bucketPath(target.bucket)}/objects/metadata?${new URLSearchParams({ key })}`,
               {
                 signal: controller.signal,
@@ -133,8 +137,16 @@ export function useTransfers(props: {
               controller.abort();
               throw new DOMException("Upload canceled", "AbortError");
             }
+            if (props.conditionalWrites) {
+              if (!metadata.etag)
+                throw new Error(
+                  "Storage did not provide an ETag. The protected upload was not started.",
+                );
+              condition["If-Match"] = metadata.etag;
+            }
           } catch (error) {
             if (!(error instanceof ApiError && error.status === 404)) throw error;
+            if (props.conditionalWrites) condition["If-None-Match"] = "*";
           }
           let url: string;
           let headers: Record<string, string>;
@@ -143,6 +155,7 @@ export function useTransfers(props: {
             headers = {
               "x-s3-server-id": target.serverId,
               "x-s3-server-revision": props.contextKey.slice(target.serverId.length + 1),
+              ...condition,
               "Content-Type": file.type || "application/octet-stream",
             };
           } else {
@@ -151,6 +164,7 @@ export function useTransfers(props: {
               {
                 method: "POST",
                 headers: {
+                  ...condition,
                   "x-s3-server-revision": props.contextKey.slice(target.serverId.length + 1),
                 },
                 signal: controller.signal,
@@ -165,10 +179,15 @@ export function useTransfers(props: {
             url = result.url;
             headers = result.required_headers;
           }
-          await uploadFile(url, file, headers, controller.signal, (progress) =>
+          const integrity = await uploadFile(url, file, headers, controller.signal, (progress) =>
             patch({ progress }),
           );
-          patch({ progress: 100, status: "done", file: undefined });
+          patch({
+            progress: 100,
+            status: "done",
+            file: undefined,
+            integrity: throughBackend ? integrity : "unavailable",
+          });
           props.onComplete(target);
         } catch (err) {
           patch({

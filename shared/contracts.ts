@@ -15,7 +15,30 @@ export interface DeletionResult {
   errors: { key: string; code: string }[];
 }
 
+export const directBucketsSchema = z
+  .array(
+    z.object({
+      name: z
+        .string()
+        .trim()
+        .min(1)
+        .max(255)
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
+      prefix: folderSchema.optional(),
+    }),
+  )
+  .max(50)
+  .refine(
+    (items) => new Set(items.map(({ name }) => name)).size === items.length,
+    "Use each bucket only once",
+  );
+
 export interface Server {
+  conditional_writes?: boolean;
+  conditional_copy?: boolean;
+  verify_checksums?: boolean;
+  authentication?: "aws_web_identity";
+  direct_buckets?: z.infer<typeof directBucketsSchema>;
   managed?: boolean;
   id: string;
   revision: string;
@@ -72,6 +95,7 @@ export interface VersionListing {
 }
 
 export const serverInput = z.object({
+  direct_buckets: directBucketsSchema.optional(),
   name: z.string().trim().min(1).max(120),
   endpoint_url: z.url().refine((value) => {
     try {
@@ -93,3 +117,91 @@ export const serverInput = z.object({
   force_path_style: z.boolean().default(true),
 });
 export type ServerInput = z.infer<typeof serverInput>;
+
+export const favoritesSchema = z
+  .array(
+    z.object({
+      serverId: z.string().min(1).max(150),
+      bucket: z.string().min(1).max(255),
+      prefix: z.union([z.literal(""), folderSchema]),
+    }),
+  )
+  .max(20);
+export type Favorite = z.infer<typeof favoritesSchema>[number];
+
+export type AccessRole = "viewer" | "operator" | "admin";
+export interface AccessGrant {
+  role: AccessRole;
+  serverId?: string;
+  bucket?: string;
+}
+
+export interface RenameResult {
+  source: { bucket: string; key: string };
+  destination: { bucket: string; key: string };
+  source_status: "removed" | "retained" | "unconfirmed";
+}
+
+export const maxCopyBatch = 50;
+
+export interface CopyBatchResult {
+  items: {
+    sourceKey: string;
+    destinationKey: string;
+    outcome: "copied" | "conflict" | "failed" | "unconfirmed" | "not-attempted";
+  }[];
+}
+
+export const multipartMiB = 1024 ** 2;
+export const maxMultipartPartSize = 16 * multipartMiB;
+
+export function multipartPartSize(length: number) {
+  return Math.max(8 * multipartMiB, Math.ceil(length / 10000 / multipartMiB) * multipartMiB);
+}
+
+export type IntegrityStatus = "verified" | "failed" | "unavailable";
+
+export type Inspection<T> =
+  | { status: "available"; data: T }
+  | { status: "denied" | "unsupported" | "unavailable" };
+export interface ObjectTag {
+  key: string;
+  value: string;
+}
+export interface BucketLifecycleRule {
+  id?: string;
+  state?: string;
+  conditions: { label: string; value: string }[];
+  actions: { label: string; value: string }[];
+}
+export interface BucketVersioning {
+  state: "Enabled" | "Suspended" | "Unversioned";
+  mfaDelete?: string;
+}
+export interface BucketSettings {
+  versioning: Inspection<BucketVersioning>;
+  lifecycle: Inspection<BucketLifecycleRule[]>;
+}
+
+export const prefixReportLimits = { objects: 5000, pages: 20, seconds: 15 };
+export interface PrefixReport {
+  generatedAt: string;
+  incomplete: "object_limit" | "page_limit" | "time_limit" | "storage_error" | null;
+  totalBytes: string;
+  unknownSizes: number;
+  objects: {
+    key: string;
+    size: number | null;
+    modified: string | null;
+    storageClass: string | null;
+  }[];
+}
+
+export interface StorageInventory {
+  sourceBucket: string;
+  destinationBucket: string;
+  snapshotAt: string;
+  format: "CSV" | "ORC" | "Parquet";
+  schema: string;
+  files: { key: string; size: number }[];
+}

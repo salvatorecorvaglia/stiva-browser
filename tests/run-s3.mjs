@@ -55,11 +55,23 @@ try {
   }
   const child = spawn(
     process.execPath,
-    ["--import", "tsx", "--test", "tests/integration.test.ts", "tests/versions-live.test.ts"],
+    [
+      "--import",
+      "tsx",
+      "--test",
+      "tests/integration.test.ts",
+      "tests/versions-live.test.ts",
+      "tests/provider-live.test.ts",
+    ],
     {
       stdio: "inherit",
       env: {
         ...process.env,
+        STIVA_PROVIDER_ENDPOINT: endpoints[0],
+        STIVA_PROVIDER_LABEL: "MinIO fixture RELEASE.2025-10-15",
+        STIVA_PROVIDER_CREATE_BUCKET: "1",
+        STIVA_PROVIDER_BUCKET: "",
+        STIVA_PROVIDER_REQUIRE: "range,multipart,stiva-resume",
         STIVA_TEST_S3_A: endpoints[0],
         STIVA_TEST_S3_B: endpoints[1],
         STIVA_TEST_VERSIONED_S3: endpoints[0],

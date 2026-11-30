@@ -94,6 +94,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
   padding: 17px 18px;
 }
 .table-search {
@@ -119,8 +120,18 @@
   height: 16px;
   width: 16px;
 }
+.prefix-search {
+  flex-basis: 220px;
+}
+.prefix-search input {
+  min-width: 60px;
+}
+.prefix-search :is(.button, .icon-button) {
+  flex-shrink: 0;
+}
 .toolbar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -263,6 +274,7 @@ tbody tr.selected {
   gap: 9px;
   align-items: center;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: Preserve the cascade of the existing component styles. */
 .table-footer .icon-button {
   width: 23px;
   height: 23px;
@@ -277,6 +289,7 @@ tbody tr.selected {
   font-size: 11px;
   color: var(--color-muted);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: Preserve the cascade of the existing component styles. */
 .transfer-hint > span,
 .transfer-hint label {
   display: flex;

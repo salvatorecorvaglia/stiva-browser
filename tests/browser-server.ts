@@ -16,6 +16,8 @@ harness.get("/__test/upload", (_req, res) => res.type("text/plain").send(uploade
 harness.use(
   createApp(store, {
     staticDirectory: path.resolve("dist/web"),
+    // All browser projects share one fixture and one loopback address.
+    staticLimit: 2000,
     clientFactory: () => {
       const client = new S3Client({ region: "us-east-1" });
       mockSend(client, ({ name, input }) => {

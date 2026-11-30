@@ -60,6 +60,8 @@ export function useObjects(
   prefix: string,
   token: string | undefined,
   refresh: number,
+  serverRevision: string,
+  startsWith: string,
 ) {
   const [listing, setListing] = useState<Listing>(empty);
   const [busy, setBusy] = useState(false);
@@ -75,8 +77,13 @@ export function useObjects(
     const controller = new AbortController();
     setBusy(true);
     const query = new URLSearchParams({ prefix });
+    if (startsWith) query.set("startsWith", startsWith);
     if (token) query.set("continuationToken", token);
-    api<Listing>(`${bucketPath(bucket)}/objects?${query}`, { signal: controller.signal }, serverId)
+    api<Listing>(
+      `${bucketPath(bucket)}/objects?${query}`,
+      { signal: controller.signal, headers: { "x-s3-server-revision": serverRevision } },
+      serverId,
+    )
       .then((result) => {
         if (!controller.signal.aborted) setListing(result);
       })
@@ -90,6 +97,6 @@ export function useObjects(
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [serverId, bucket, prefix, token, refresh]);
+  }, [serverId, bucket, prefix, token, refresh, serverRevision, startsWith]);
   return { listing, busy, error };
 }

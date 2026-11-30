@@ -151,6 +151,7 @@
   margin: 0 0 20px;
 }
 .server-form label:not(.checkbox-label),
+/* biome-ignore lint/style/noDescendingSpecificity: Preserve the cascade of the existing component styles. */
 .simple-form label {
   display: flex;
   flex-direction: column;
@@ -160,7 +161,9 @@
   color: var(--ink-62716a);
   margin-bottom: 16px;
 }
+.server-form textarea,
 .server-form input:not([type="checkbox"]),
+/* biome-ignore lint/style/noDescendingSpecificity: Preserve the cascade of the existing component styles. */
 .simple-form input {
   width: 100%;
   border: 1px solid var(--line-dfe8e2);
@@ -241,6 +244,7 @@
   padding: 0 26px;
   border-bottom: 1px solid var(--line-e8ede9);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: Preserve the cascade of the existing component styles. */
 .inspect-tabs button {
   display: flex;
   align-items: center;
@@ -375,4 +379,11 @@
   padding: 0;
   margin: 0;
   min-width: 0;
+}
+
+.inspection-body {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px 24px;
 }
