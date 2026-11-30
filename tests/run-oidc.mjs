@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const root = await mkdtemp(path.join(os.tmpdir(), "stiva-oidc-"));
 const fixture = path.join(root, "fixture");
+const certificatePath = path.join(fixture, "cert.pem");
 const project = `stiva-oidc-${randomUUID().slice(0, 12)}`;
 const host = "https://localhost:18443";
 const issuer = `${host}/id/realms/stiva-test`;
@@ -23,9 +24,9 @@ const docker = (...args) =>
       stdio: "inherit",
     },
   );
-function status(url) {
+function status(url, ca) {
   return new Promise((resolve) => {
-    const request = https.get(url, { rejectUnauthorized: false, timeout: 1500 }, (res) => {
+    const request = https.get(url, { ca, rejectUnauthorized: true, timeout: 1500 }, (res) => {
       res.resume();
       resolve(res.statusCode);
     });
@@ -33,9 +34,9 @@ function status(url) {
     request.once("error", () => resolve(0));
   });
 }
-async function wait(url, accepted) {
+async function wait(url, accepted, ca) {
   for (let i = 0; i < 120; i++) {
-    if (accepted.includes(await status(url))) return;
+    if (accepted.includes(await status(url, ca))) return;
     await delay(1000);
   }
   throw new Error(`OIDC fixture did not become ready: ${url}`);
@@ -86,12 +87,13 @@ server {
       "-addext",
       "subjectAltName=DNS:localhost",
       "-out",
-      path.join(fixture, "cert.pem"),
+      certificatePath,
       "-keyout",
       path.join(fixture, "key.pem"),
     ],
     { stdio: "ignore" },
   );
+  const ca = await readFile(certificatePath);
   await writeFile(
     path.join(fixture, "realm.json"),
     JSON.stringify({
@@ -133,10 +135,10 @@ server {
   );
   launched = true;
   docker("up", "-d", "edge", "identity", "app");
-  await wait(`${issuer}/.well-known/openid-configuration`, [200]);
-  await wait(`${host}/fixture-health`, [200]);
+  await wait(`${issuer}/.well-known/openid-configuration`, [200], ca);
+  await wait(`${host}/fixture-health`, [200], ca);
   docker("up", "-d", "oauth");
-  await wait(`${host}/fixture-oauth`, [200]);
+  await wait(`${host}/fixture-oauth`, [200], ca);
   execFileSync("pnpm", ["test:oidc"], {
     stdio: "inherit",
     env: {
