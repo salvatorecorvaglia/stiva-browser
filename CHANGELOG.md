@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-01
+
 ### Added
 
 - Configure direct buckets and starting prefixes for connections without permission to list all buckets. Search recursively by key prefix across pages, and save favorite buckets and folders on web and desktop.
@@ -22,11 +24,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add database migrations for direct bucket configurations and workspace audit records. Staging verifies backup restoration when rolling back across schema versions.
 - Stabilize managed connection revisions across restarts when the configuration and credential source remain the same.
-- Align the desktop AWS SDK dependencies with the server and isolate Playwright artifacts from staging reports.
+- Update the S3 client and presigner packages to AWS SDK `3.1182.0` on the server and desktop. Update Electron to `45.5.0` and Lucide to `1.85.0`.
+- Publish verified container images exclusively to Docker Hub.
+- Isolate Playwright artifacts from staging reports.
+- Verify the generated TLS certificate in the local OIDC fixture readiness checks.
 
 ### Fixed
 
 - Restore the Biome quality gate by aligning its schema with the installed version and documenting the CSS cascade exceptions.
+- Write the staging rollback baseline archive directly to disk.
+
+### Security
+
+- Pin affected `minimatch` versions in Electron packaging to `11.0.1`.
+- Remove Alpine OpenSSL libraries from the runtime image while retaining system CA certificates and Node.js's bundled OpenSSL.
 
 ### Compatibility
 
