@@ -207,7 +207,7 @@ jobs:
           cache-to: type=gha,scope=release-amd64,mode=max
       - name: Scan container image
         if: ${{ !inputs.release }}
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
         with:
           image: stiva-browser:ci
           fail-build: true
@@ -304,7 +304,7 @@ jobs:
 
       - name: Scan native release image
         if: ${{ !inputs.release }}
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
         with:
           image: corvaglia91/stiva-browser:build-${{ github.run_id }}-${{ github.run_attempt }}-arm64
           fail-build: true
