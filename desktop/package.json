@@ -16,7 +16,7 @@
     "dist": "electron-builder --publish never"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "better-sqlite3": "^13.2.0",
     "electron-updater": "6.8.11",
