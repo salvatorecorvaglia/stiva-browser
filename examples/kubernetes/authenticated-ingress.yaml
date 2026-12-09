@@ -1,9 +1,16 @@
+# Attach your ingress controller authentication middleware before applying.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: stiva-browser
+  annotations:
+    # Replace with the namespace and name of your existing Traefik auth middleware.
+    traefik.ingress.kubernetes.io/router.middlewares: your-namespace-stiva-auth@kubernetescrd
 spec:
   ingressClassName: traefik
+  tls:
+    - hosts: [stiva.example.com]
+      secretName: stiva-tls
   rules:
     - host: stiva.example.com
       http:

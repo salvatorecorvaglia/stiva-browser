@@ -63,12 +63,12 @@ select {
 }
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #0b9279;
+  outline: 2px solid var(--focus-action);
   outline-offset: 3px;
 }
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #81c9bb;
+  outline: 2px solid var(--focus-field);
   outline-offset: 1px;
 }
 input[type="checkbox"] {

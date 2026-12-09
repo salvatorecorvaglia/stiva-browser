@@ -50,6 +50,7 @@ import {
   InspectModal,
   LinkModal,
 } from "./components/ObjectModals";
+import { ObjectPagination } from "./components/ObjectPagination";
 import { ObjectRows } from "./components/ObjectRows";
 import { PrefixReportDialog } from "./components/PrefixReportDialog";
 import { Empty, Loading, Stat } from "./components/Primitives";
@@ -173,13 +174,16 @@ function App() {
     const currentBucket = bucket;
     try {
       if (download) {
-        window.location.assign(streamUrl(id, currentBucket, object.key));
+        window.location.assign(
+          streamUrl(id, currentBucket, object.key, false, undefined, server?.revision),
+        );
         return;
       }
       const result = await api<Signed>(
         "/api/presigned-url/download",
         {
           method: "POST",
+          headers: server ? { "x-s3-server-revision": server.revision } : undefined,
           body: JSON.stringify({ bucket: currentBucket, key: object.key }),
         },
         id,
@@ -188,7 +192,10 @@ function App() {
       setModal({ type: "link", signed: result });
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(result.url).then(
-          () => notify("Download link copied. Expires in 15 minutes."),
+          () =>
+            notify(
+              `Download link copied. Expires ${new Date(result.expires_at).toLocaleString()}.`,
+            ),
           () => notify("Link ready. Copy it from the dialog."),
         );
       }
@@ -676,41 +683,24 @@ function App() {
                   signed={signed}
                 />
               )}
-              <div className="table-footer">
-                <span>
-                  {folders.length + objects.length} items on this page{" "}
-                  <span className="footer-separator">·</span>{" "}
-                  {selected.size
-                    ? `${selected.size} selected${[...selected].some((key) => !visibleKeys.includes(key)) ? " (includes hidden files)" : ""}`
-                    : "Folders first"}
-                </span>
-                <div>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Previous page"
-                    disabled={page === 0 || busy}
-                    onClick={() => setPage((value) => value - 1)}
-                  >
-                    <ChevronRight size={15} className="rotate-180" />
-                  </button>
-                  <span>Page {page + 1}</span>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Next page"
-                    disabled={!listing.next_token || busy}
-                    onClick={() => {
-                      const token = listing.next_token;
-                      if (!token) return;
-                      setTokens((current) => [...current.slice(0, page + 1), token]);
-                      setPage((value) => value + 1);
-                    }}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
+              <ObjectPagination
+                itemCount={folders.length + objects.length}
+                selectionCount={selected.size}
+                includesHiddenSelection={[...selected].some((key) => !visibleKeys.includes(key))}
+                page={page}
+                busy={busy}
+                onPrevious={() => setPage((value) => value - 1)}
+                onNext={
+                  listing.next_token
+                    ? () => {
+                        const token = listing.next_token;
+                        if (!token) return;
+                        setTokens((current) => [...current.slice(0, page + 1), token]);
+                        setPage((value) => value + 1);
+                      }
+                    : undefined
+                }
+              />
             </section>
             {canWrite && (
               <div className="transfer-hint">
@@ -722,10 +712,11 @@ function App() {
                   <input
                     type="checkbox"
                     checked={throughBackend}
-                    disabled={!canAdministerBucket}
+                    disabled={!canAdministerBucket || !!server?.verify_checksums}
                     onChange={(event) => setProxy(event.target.checked)}
                   />
-                  Transfer through backend{" "}
+                  Transfer through backend
+                  {server?.verify_checksums ? " (checksum verification)" : ""}{" "}
                   <CircleHelp size={14}>
                     <title>
                       Use for private endpoints or servers without browser CORS configuration.
@@ -907,6 +898,7 @@ function App() {
       {modal?.type === "versions" && (
         <VersionsModal
           serverId={serverId}
+          serverRevision={server?.revision}
           bucket={bucket}
           prefix={prefix}
           objectKey={modal.key}
@@ -932,14 +924,17 @@ function App() {
         <FolderModal
           onClose={closeModal}
           onCreate={async (name) => {
+            const operationContext = contextVersion.current;
             await api(
               `${bucketPath(bucket)}/folders`,
               {
                 method: "POST",
+                headers: server ? { "x-s3-server-revision": server.revision } : undefined,
                 body: JSON.stringify({ key: `${prefix}${name}/` }),
               },
               serverId,
             );
+            if (contextVersion.current !== operationContext) return;
             setModal(null);
             refresh();
             notify("Folder created");
@@ -951,7 +946,9 @@ function App() {
           keys={modal.keys}
           onClose={closeModal}
           onDelete={async () => {
-            const result = await deleteObjects(serverId, bucket, modal.keys);
+            const operationContext = contextVersion.current;
+            const result = await deleteObjects(serverId, bucket, modal.keys, server?.revision);
+            if (contextVersion.current !== operationContext) return;
             completeDeletion(
               result.deleted.length,
               result.errors.map((item) => `${item.key} (${item.code})`),
@@ -961,7 +958,8 @@ function App() {
       )}
       {modal?.type === "inspect" && (
         <InspectModal
-          key={`${serverId}:${bucket}:${modal.object.key}`}
+          key={`${serverContext}:${bucket}:${modal.object.key}`}
+          serverRevision={server?.revision}
           serverId={serverId}
           bucket={bucket}
           object={modal.object}

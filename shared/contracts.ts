@@ -136,6 +136,21 @@ export interface AccessGrant {
   bucket?: string;
 }
 
+const accessRank = { viewer: 1, operator: 2, admin: 3 };
+
+export function grantAllows(
+  grant: AccessGrant,
+  required: AccessRole,
+  serverId?: string,
+  bucket?: string,
+) {
+  return (
+    accessRank[grant.role] >= accessRank[required] &&
+    (grant.serverId === undefined || grant.serverId === serverId) &&
+    (grant.bucket === undefined || grant.bucket === bucket)
+  );
+}
+
 export interface RenameResult {
   source: { bucket: string; key: string };
   destination: { bucket: string; key: string };

@@ -958,6 +958,21 @@ test("desktop resumable uploads reconcile persisted parts and reject a different
       })
       .expect(201)
   ).body;
+  const inactive = `${endpoint}/inactive`;
+  await request(app).get(inactive).set(scope).expect(200, []);
+  await request(app)
+    .delete(`${inactive}/${started.id}`)
+    .set(scope)
+    .send({ providerChecked: true })
+    .expect(409);
+  const sessionsFile = path.join(directory, "resumable-uploads.json");
+  const sessions = JSON.parse(await readFile(sessionsFile, "utf8"));
+  sessions[0].expiresAt = Date.now() - 1;
+  await writeFile(sessionsFile, JSON.stringify(sessions));
+  const expired = await request(app).get(inactive).set(scope).expect(200);
+  assert.equal(expired.body[0].id, started.id);
+  sessions[0].expiresAt = Date.now() + 60000;
+  await writeFile(sessionsFile, JSON.stringify(sessions));
   const session = `${endpoint}/${started.id}`;
   const part = () =>
     request(app)

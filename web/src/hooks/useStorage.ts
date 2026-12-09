@@ -63,14 +63,22 @@ export function useObjects(
   serverRevision: string,
   startsWith: string,
 ) {
-  const [listing, setListing] = useState<Listing>(empty);
+  const location = JSON.stringify([
+    serverId,
+    bucket,
+    prefix,
+    token,
+    refresh,
+    serverRevision,
+    startsWith,
+  ]);
+  const [result, setResult] = useState<{ location: string; listing: Listing }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh explicitly reloads the same page.
   useEffect(() => {
     setError("");
     if (!serverId || !bucket) {
-      setListing(empty);
+      setResult(undefined);
       setBusy(false);
       return;
     }
@@ -85,18 +93,19 @@ export function useObjects(
       serverId,
     )
       .then((result) => {
-        if (!controller.signal.aborted) setListing(result);
+        if (!controller.signal.aborted) setResult({ location, listing: result });
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setError(err.message);
-          setListing(empty);
+          setResult(undefined);
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [serverId, bucket, prefix, token, refresh, serverRevision, startsWith]);
-  return { listing, busy, error };
+  }, [serverId, bucket, prefix, token, serverRevision, startsWith, location]);
+  const current = result?.location === location;
+  return { listing: current ? result.listing : empty, busy, error };
 }

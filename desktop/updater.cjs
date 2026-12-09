@@ -26,10 +26,8 @@ const execFileAsync = promisify(execFile);
  *
  *  - `squirrel` — Windows, Linux AppImage, and macOS builds with a real
  *    Developer ID. electron-updater drives the platform installer.
- *  - `self`     — unsigned macOS builds. Squirrel rejects those bundles, so
- *    `mac-self-update.cjs` swaps the app in place.
  *  - `manual`   — Scoop/deb installs (the package manager owns the
- *    files) and macOS bundles this user cannot write. Stiva Browser still checks the
+ *    files), unsigned macOS builds, and macOS bundles this user cannot write. Stiva Browser still checks the
  *    feed and says a version exists, but sends the user to their package
  *    manager or GitHub instead of fighting it.
  *
@@ -156,7 +154,9 @@ async function detectAutoInstallSupport() {
       { timeout: 10000 },
     );
     const report = `${stdout}\n${stderr}`;
-    return /^Authority=/m.test(report) && !/^Signature=adhoc$/m.test(report);
+    return (
+      /^Authority=Developer ID Application:/m.test(report) && !/^Signature=adhoc$/m.test(report)
+    );
   } catch {
     return false;
   }
@@ -193,7 +193,7 @@ function decideUpdateMode({
     // if the user cannot write to the install location (or the app is running
     // translocated), no automatic route can succeed.
     if (!selfInstall) return { mode: "manual", reason: "read-only" };
-    return { mode: autoInstall ? "squirrel" : "self" };
+    return autoInstall ? { mode: "squirrel" } : { mode: "manual", reason: "unsigned" };
   }
 
   if (platform === "linux") {

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
+### Added
+
+- Let desktop users and authenticated workspace administrators inspect inactive resumable uploads and remove local records after checking the original storage provider.
+
+### Changed
+
+- Load inactive sidebar bucket groups on expansion and limit concurrent folder-prefix verification. Deployments can disable verification with `STIVA_VERIFY_FOLDER_PREFIXES=false` after confirming provider behavior.
+- Bound the browser transfer queue and release canceled queued files immediately.
+
+### Fixed
+
+- Reject browser storage actions when the reviewed connection revision is stale. Stop remaining deletion batches if the connection changes mid-operation.
+- Let unrelated resumable upload sessions proceed independently. Expired and detached records stop consuming active quota, and expired uploads on matching connections receive bounded cleanup.
+- Allow large backend uploads through the OIDC Nginx example while enforcing a 16 MiB limit on resumable parts.
+- Restore ordinary browser uploads over plain HTTP, show the actual expiration of signed links, and keep pending create and delete dialogs open until their results are available.
+
+### Security
+
+- Make the Kubernetes base internal-only, provide authenticated ingress and proxy network policy examples, and pin the default Compose and Kubernetes images to a published digest. Existing installations must explicitly remove or secure any previously applied Ingress.
+- Require manual updates for ad-hoc-signed macOS builds and update the Electron packaging `minimatch` overrides to `11.0.10`.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

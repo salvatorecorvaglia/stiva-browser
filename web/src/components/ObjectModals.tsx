@@ -123,7 +123,7 @@ export function FolderModal({
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" onClick={onClose} disabled={working}>
             Cancel
           </button>
           <button type="submit" className="button primary" disabled={working}>
@@ -173,7 +173,7 @@ export function DeleteModal({
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" onClick={onClose} disabled={working}>
             Cancel
           </button>
           <button
@@ -200,6 +200,7 @@ export function DeleteModal({
 }
 export function InspectModal({
   serverId,
+  serverRevision,
   bucket,
   object,
   preview,
@@ -209,6 +210,7 @@ export function InspectModal({
   onVersions,
 }: {
   serverId: string;
+  serverRevision?: string;
   bucket: string;
   object: S3Object;
   preview: boolean;
@@ -300,9 +302,12 @@ export function InspectModal({
           setText("");
           return;
         }
-        const response = await fetch(streamUrl(serverId, bucket, object.key, true), {
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          streamUrl(serverId, bucket, object.key, true, undefined, serverRevision),
+          {
+            signal: controller.signal,
+          },
+        );
         if (!response.ok) throw new Error("Could not load preview");
         if (mime.startsWith("image/")) {
           const blob = await response.blob();
@@ -327,7 +332,7 @@ export function InspectModal({
         setImage("");
       }
     };
-  }, [serverId, bucket, object.key, tab, metadata]);
+  }, [serverId, serverRevision, bucket, object.key, tab, metadata]);
   return (
     <Dialog
       wide
@@ -449,7 +454,10 @@ export function InspectModal({
           <Copy size={15} />
           Copy presigned URL
         </button>
-        <a className="button primary" href={streamUrl(serverId, bucket, object.key)}>
+        <a
+          className="button primary"
+          href={streamUrl(serverId, bucket, object.key, false, undefined, serverRevision)}
+        >
           <ArrowDownToLine size={15} />
           Download
         </a>

@@ -81,6 +81,7 @@ forwarded headers and preserves the public Host header. Health probes are exclud
 | `MAX_CONCURRENT_PREVIEWS` | `2`     | Active recursive folder scans per process |
 
 Limits must be positive integers. Excess work returns 429 with `Retry-After`; it is not queued.
+Folder prefix verification is enabled by default and limited to two concurrent page scans. Set `STIVA_VERIFY_FOLDER_PREFIXES=false` only if all configured providers have been verified to exclude deleted-only prefixes.
 Static assets retain a separate 300-request-per-minute budget. Keep one replica: limits and deletion
 snapshots are process-local. Tune limits against available memory and monitor 429 responses before
 raising them. Backend uploads use two concurrent parts, with 8–16 MiB parts selected from
@@ -187,9 +188,14 @@ In shared mode they belong to the current browser profile through a first-party 
 that cookie and `DATA_DIR` to resume sessions after a restart. Configure `TRUST_PROXY` for HTTPS
 proxy deployments so Stiva can set the cookie as secure.
 
-Sessions expire after 24 hours. Use **Cancel saved upload** to abort its storage parts and clear
+Sessions expire after 24 hours and stop counting toward the active upload quota. Starting an upload also attempts bounded cleanup of expired sessions on the matching connection. Use **Cancel saved upload** to abort its storage parts and clear
 the record. If completion was interrupted, first check the destination. If the connection was
 edited or removed, clean up the incomplete multipart upload using the original provider.
+Desktop and authenticated global administrators can inspect inactive records at
+`GET /api/resumable-uploads/inactive`. After checking the original provider, remove a local record with
+`DELETE /api/resumable-uploads/inactive/:id` and JSON body `{"providerChecked":true}`. This only
+removes the saved record. Shared proxy-only deployments can back up and reconcile
+`resumable-uploads.json` while the service is stopped.
 The ordinary upload path remains available.
 
 ## Transfer integrity
@@ -277,13 +283,15 @@ The image runs as UID 1000 and serves on port 3000. For bind mounts, pre-create 
 
 ## Kubernetes
 
-The deployment uses `corvaglia91/stiva-browser`. Change the ingress hostname and attach your existing authentication middleware and HTTPS configuration. Then:
+The base deployment creates an internal ClusterIP service. The base pins the published multi-platform image digest. Update that digest when promoting a release. For external access, customize the [Ingress example](examples/kubernetes/authenticated-ingress.yaml) with your hostname, TLS secret, and authentication middleware. Adapt the [NetworkPolicy example](examples/kubernetes/proxy-network-policy.yaml) to your proxy namespace and pod labels. Verify the policy and health probes with your cluster network plugin. Apply the base manifests with:
 
 ```sh
 kubectl apply -f k8s/
 ```
 
-The manifests use a 2 GiB ReadWriteOnce PVC, a single replica, `Recreate` upgrades, ClusterIP port 3000, and a standard Ingress using the Traefik ingress class. Choose your cluster's ingress class and storage class as needed. SQLite requires local-filesystem-compatible locking; do not use unsuitable network filesystems or scale replicas against one SQLite volume. There is no S3 credential Secret manifest. `/api/health/live` reports process health; `/api/health/ready` checks database access.
+For an existing deployment, remove or secure the old Ingress explicitly. Applying the base does not remove previously created resources.
+
+The manifests use a 2 GiB ReadWriteOnce PVC, a single replica, `Recreate` upgrades, ClusterIP port 3000, and an optional Ingress example using the Traefik ingress class. Choose your cluster's ingress class and storage class as needed. SQLite requires local-filesystem-compatible locking; do not use unsuitable network filesystems or scale replicas against one SQLite volume. There is no S3 credential Secret manifest. `/api/health/live` reports process health; `/api/health/ready` checks database access.
 
 ---
 

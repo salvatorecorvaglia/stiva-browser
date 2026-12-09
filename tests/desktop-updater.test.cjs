@@ -126,7 +126,7 @@ test("resolves the install route for every platform and package manager", () => 
   );
   assert.deepEqual(
     decideUpdateMode({ ...base, platform: "darwin", autoInstall: false, selfInstall: true }),
-    { mode: "self" },
+    { mode: "manual", reason: "unsigned" },
   );
   assert.deepEqual(decideUpdateMode({ ...base, platform: "darwin" }), {
     mode: "manual",

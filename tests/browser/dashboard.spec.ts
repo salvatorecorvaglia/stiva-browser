@@ -691,16 +691,15 @@ test("sidebar groups buckets by server and opens a bucket on another server", as
   }
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Buckets" });
-  for (const name of ["Development", "Production"]) {
-    await expect(
-      navigation
-        .getByRole("region", { name, exact: true })
-        .getByRole("button", { name: "project-assets", exact: true }),
-    ).toBeVisible();
-  }
+  await expect.poll(() => page.getByLabel("Select S3 server").inputValue()).toMatch(/.+/);
   const selectedId = await page.getByLabel("Select S3 server").inputValue();
   const targetIndex = selectedId === ids[0] ? 1 : 0;
   const targetName = ["Development", "Production"][targetIndex];
+  const targetGroup = navigation.getByRole("region", { name: targetName, exact: true });
+  await expect(
+    targetGroup.getByRole("button", { name: "project-assets", exact: true }),
+  ).toHaveCount(0);
+  await targetGroup.getByRole("button", { name: targetName }).click();
   await navigation
     .getByRole("region", { name: targetName, exact: true })
     .getByRole("button", { name: "project-assets", exact: true })

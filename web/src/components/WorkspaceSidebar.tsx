@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useState } from "react";
 import type { Favorite } from "../../../shared/contracts";
 import type { Bucket, Server } from "../api";
 import { useBuckets } from "../hooks/useStorage";
@@ -221,7 +221,9 @@ function ServerBuckets({
   filter: string;
   openBucket: (serverId: string, bucket: string) => void;
 }) {
-  const result = useBuckets(active ? "" : server.id, server.revision, refresh);
+  const [expanded, setExpanded] = useState(false);
+  const result = useBuckets(!active && expanded ? server.id : "", server.revision, refresh);
+  const open = active || expanded;
   const buckets = active ? currentBuckets : result.buckets;
   const busy = active ? currentBusy : result.busy;
   const visible = buckets.filter((item) => item.name.toLowerCase().includes(filter.toLowerCase()));
@@ -230,35 +232,37 @@ function ServerBuckets({
       <button
         type="button"
         className={`server-group-heading ${active ? "active" : ""}`}
-        onClick={() => openBucket(server.id, "")}
+        aria-expanded={open}
+        onClick={() => (active ? openBucket(server.id, "") : setExpanded(!expanded))}
       >
         <Cloud size={15} />
         <span>{server.name}</span>
-        <small>{buckets.length}</small>
+        <small>{open ? buckets.length : ""}</small>
       </button>
-      {busy ? (
-        <div className="sidebar-empty">
-          <LoaderCircle size={16} className="spin" /> Loading buckets
-        </div>
-      ) : result.error && !active ? (
-        <div className="sidebar-empty" role="status">
-          {result.error}
-        </div>
-      ) : (
-        visible.map((item) => (
-          <button
-            type="button"
-            key={item.name}
-            className={`bucket-link ${active && selectedBucket === item.name ? "active" : ""}`}
-            onClick={() => openBucket(server.id, item.name)}
-          >
-            <HardDrive size={16} />
-            <span>{item.name}</span>
-            {active && selectedBucket === item.name && <span className="active-dot" />}
-          </button>
-        ))
-      )}
-      {!busy && !result.error && !visible.length && (
+      {open &&
+        (busy ? (
+          <div className="sidebar-empty">
+            <LoaderCircle size={16} className="spin" /> Loading buckets
+          </div>
+        ) : result.error && !active ? (
+          <div className="sidebar-empty" role="status">
+            {result.error}
+          </div>
+        ) : (
+          visible.map((item) => (
+            <button
+              type="button"
+              key={item.name}
+              className={`bucket-link ${active && selectedBucket === item.name ? "active" : ""}`}
+              onClick={() => openBucket(server.id, item.name)}
+            >
+              <HardDrive size={16} />
+              <span>{item.name}</span>
+              {active && selectedBucket === item.name && <span className="active-dot" />}
+            </button>
+          ))
+        ))}
+      {open && !busy && !result.error && !visible.length && (
         <div className="sidebar-empty">
           {filter ? "No matching buckets" : "No buckets available"}
         </div>

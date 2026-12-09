@@ -3,8 +3,8 @@ minimumReleaseAge: 0
 
 # Patch vulnerable dependencies in the Electron packaging toolchain.
 overrides:
-  "@electron/universal@2.0.3>minimatch": 11.0.8
-  "app-builder-lib@26.18.0>minimatch": 11.0.8
+  "@electron/universal@2.0.3>minimatch": 11.0.10
+  "app-builder-lib@26.18.0>minimatch": 11.0.10
   "tar@^7": 8.1.0
 
 # Withdrawn on 2026-11-18; npm's audit feed still reports this advisory.

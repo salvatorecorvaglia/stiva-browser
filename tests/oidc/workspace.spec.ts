@@ -21,6 +21,21 @@ for (const role of ["viewer", "admin"] as const) {
       expect.arrayContaining([expect.objectContaining({ role })]),
     );
     if (role === "admin") {
+      if (process.env.STIVA_OIDC_LOCAL_TLS === "1") {
+        const headers = { "Content-Type": "application/octet-stream" };
+        const streamed = await page.request.put(
+          new URL("/api/stream/upload?bucket=fixture&key=proxy-limit", url).href,
+          { headers, data: Buffer.alloc(2 * 1024 ** 2) },
+        );
+        expect(streamed.status()).toBe(400);
+        expect((await streamed.json()).error.message).toMatch(/select an s3 server/i);
+
+        const oversizedPart = await page.request.put(
+          new URL("/api/resumable-uploads/fixture/part?number=1", url).href,
+          { headers, data: Buffer.alloc(17 * 1024 ** 2) },
+        );
+        expect(oversizedPart.status()).toBe(413);
+      }
       await page.getByRole("button", { name: "Workspace audit" }).click();
       await expect(page.getByRole("dialog", { name: "Workspace audit" })).toBeVisible();
     } else {

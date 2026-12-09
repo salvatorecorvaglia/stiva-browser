@@ -31,6 +31,7 @@ import { HttpError } from "./errors.js";
 import { registerFavorites } from "./favorites.js";
 import { inspectBucket, inspectTags } from "./inspection.js";
 import { readInventory } from "./inventory.js";
+import { registerObjectListing } from "./object-listing.js";
 import { registerObjectTools } from "./object-tools.js";
 import { scanPrefix } from "./prefix-report.js";
 import { requestClient } from "./request-client.js";
@@ -106,6 +107,7 @@ export function createApp(
       trustProxy.split(",").map((value) => value.trim()),
     );
   }
+  const folderProbeAdmission = admission(2, "folder-probe", telemetry);
   const uploadAdmission = admission(
     options.uploadLimit ?? positiveInteger(process.env.MAX_CONCURRENT_UPLOADS, 4),
     "upload",
@@ -174,7 +176,12 @@ export function createApp(
   async function selectedRow(req: Request, id = selectedId(req)) {
     const row = await store.row(id);
     if (!row) throw new HttpError(404, "S3 server not found");
-    const expectedRevision = req.get("x-s3-server-revision");
+    const headerRevision = req.get("x-s3-server-revision");
+    const queryRevision =
+      req.query.revision === undefined ? undefined : parameter(req.query.revision);
+    if (headerRevision && queryRevision && headerRevision !== queryRevision)
+      throw new HttpError(400, "Conflicting server revisions");
+    const expectedRevision = headerRevision ?? queryRevision;
     if (expectedRevision && expectedRevision !== store.revision(row))
       throw new HttpError(412, "Server configuration changed. Select the file again.");
     return row;
@@ -288,6 +295,14 @@ export function createApp(
         };
       },
       uploadAdmission,
+      async () => new Map((await store.list()).map(({ id, revision }) => [id, revision])),
+      async (req) => {
+        const actor = access.actor(req);
+        if (!actor && !options.desktopToken)
+          throw new HttpError(404, "Saved upload administration is unavailable.");
+        access.requireRole(req, "admin");
+        if (req.method === "DELETE") await audit.begin(req, actor);
+      },
     );
   }
   registerFavorites(app, options.desktopToken ? options.desktopDirectory : undefined);
@@ -444,79 +459,7 @@ export function createApp(
     );
     res.json({ buckets });
   });
-  app.get("/api/buckets/:bucket/objects", async (req, res) => {
-    await requireDestination(req, "viewer", parameter(req.params.bucket));
-    const query = z
-      .object({
-        prefix: z.string().default(""),
-        delimiter: z.literal("/").default("/"),
-        continuationToken: z.string().optional(),
-        startsWith: keySchema.optional(),
-      })
-      .parse(req.query);
-    const searchPrefix =
-      query.startsWith === undefined
-        ? query.prefix
-        : keySchema.parse(query.prefix + query.startsWith);
-    const result = await using(req, async (client) => {
-      const result = await client.send(
-        new ListObjectsV2Command({
-          Bucket: parameter(req.params.bucket),
-          Prefix: searchPrefix,
-          Delimiter: query.startsWith === undefined ? query.delimiter : undefined,
-          ContinuationToken: query.continuationToken,
-          MaxKeys: 200,
-        }),
-      );
-      if (query.startsWith !== undefined) return { ...result, CommonPrefixes: [] };
-      // Some versioned providers return CommonPrefixes containing only deleted versions.
-      // Check current objects without a delimiter, retaining empty folder marker objects.
-      const prefixes = [
-        ...new Set((result.CommonPrefixes ?? []).flatMap((p) => (p.Prefix ? [p.Prefix] : []))),
-      ];
-      const visible = new Set<string>();
-      let index = 0;
-      const signal = AbortSignal.timeout(60000);
-      await Promise.all(
-        Array.from({ length: Math.min(8, prefixes.length) }, async () => {
-          while (index < prefixes.length) {
-            const prefix = prefixes[index++];
-            const contents = await client.send(
-              new ListObjectsV2Command({
-                Bucket: parameter(req.params.bucket),
-                Prefix: prefix,
-                MaxKeys: 1,
-              }),
-              { abortSignal: signal },
-            );
-            if (contents.Contents?.length) visible.add(prefix);
-          }
-        }),
-      );
-      return {
-        ...result,
-        CommonPrefixes: prefixes
-          .filter((prefix) => visible.has(prefix))
-          .map((Prefix) => ({ Prefix })),
-      };
-    });
-    if (result.IsTruncated && !result.NextContinuationToken)
-      throw new HttpError(502, "Storage omitted a required pagination token");
-    if (result.NextContinuationToken && result.NextContinuationToken === query.continuationToken)
-      throw new HttpError(502, "Storage repeated a pagination token");
-    res.json({
-      objects: (result.Contents ?? [])
-        .filter((o) => o.Key !== query.prefix)
-        .map((o) => ({
-          key: o.Key,
-          size: o.Size ?? 0,
-          last_modified: o.LastModified,
-          etag: o.ETag,
-        })),
-      prefixes: (result.CommonPrefixes ?? []).map((p) => p.Prefix),
-      next_token: result.NextContinuationToken ?? null,
-    });
-  });
+  registerObjectListing(app, using, requireDestination, folderProbeAdmission);
   app.get("/api/buckets/:bucket/inventory", async (req, res) => {
     const source = parameter(req.params.bucket);
     const destination = objectInput.parse(req.query);

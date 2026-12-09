@@ -1,5 +1,7 @@
 :root {
   color-scheme: light;
+  --focus-action: #0b9279;
+  --focus-field: #81c9bb;
   --ink-11846b: #11846b;
   --ink-203341: #203341;
   --ink-253447: #253447;

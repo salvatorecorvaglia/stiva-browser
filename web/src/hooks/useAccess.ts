@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import type { AccessGrant, AccessRole } from "../../../shared/contracts";
+import { type AccessGrant, type AccessRole, grantAllows } from "../../../shared/contracts";
 import { api } from "../api";
-
-const rank = { viewer: 1, operator: 2, admin: 3 };
 
 export function useAccess() {
   const [resumableUploads, setResumableUploads] = useState(false);
@@ -26,12 +24,6 @@ export function useAccess() {
     return () => controller.abort();
   }, []);
   const allows = (role: AccessRole, serverId?: string, bucket?: string) =>
-    grants === null ||
-    !!grants?.some(
-      (grant) =>
-        rank[grant.role] >= rank[role] &&
-        (grant.serverId === undefined || grant.serverId === serverId) &&
-        (grant.bucket === undefined || grant.bucket === bucket),
-    );
+    grants === null || !!grants?.some((grant) => grantAllows(grant, role, serverId, bucket));
   return { allows, enabled: Array.isArray(grants), resumableUploads };
 }

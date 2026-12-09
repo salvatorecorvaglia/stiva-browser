@@ -388,6 +388,16 @@ test("storage operations reject stale revisions before contacting S3", async (t)
     .set("x-s3-server-id", saved.id)
     .set("x-s3-server-revision", "stale")
     .expect(412);
+  await request(app)
+    .delete("/api/buckets/example/objects")
+    .set("x-s3-server-id", saved.id)
+    .set("x-s3-server-revision", "stale")
+    .send({ keys: ["reviewed.txt"] })
+    .expect(412);
+  await request(app)
+    .get("/api/stream/download")
+    .query({ serverId: saved.id, bucket: "example", key: "reviewed.txt", revision: "stale" })
+    .expect(412);
   assert.equal(calls, 0);
 });
 
@@ -412,4 +422,31 @@ test("metadata normalizes missing provider size and content type", async (t) => 
     .expect(200);
   assert.equal(response.body.size, null);
   assert.equal(response.body.content_type, "application/octet-stream");
+});
+
+test("folder verification opt-out returns a full page with a single provider call", async (t) => {
+  const prior = process.env.STIVA_VERIFY_FOLDER_PREFIXES;
+  process.env.STIVA_VERIFY_FOLDER_PREFIXES = "false";
+  t.after(() => {
+    if (prior === undefined) delete process.env.STIVA_VERIFY_FOLDER_PREFIXES;
+    else process.env.STIVA_VERIFY_FOLDER_PREFIXES = prior;
+  });
+  const prefixes = Array.from({ length: 200 }, (_, index) => ({ Prefix: `folder-${index}/` }));
+  let calls = 0;
+  const { app, saved } = await fixture(t, () =>
+    clientFor(() => {
+      calls++;
+      return { CommonPrefixes: prefixes, IsTruncated: true, NextContinuationToken: "next" };
+    }),
+  );
+  const response = await request(app)
+    .get("/api/buckets/example/objects")
+    .set("x-s3-server-id", saved.id)
+    .expect(200);
+  assert.deepEqual(
+    response.body.prefixes,
+    prefixes.map(({ Prefix }) => Prefix),
+  );
+  assert.equal(response.body.next_token, "next");
+  assert.equal(calls, 1);
 });

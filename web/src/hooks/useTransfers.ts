@@ -39,6 +39,7 @@ export function useTransfers(props: {
   const generation = useRef(0);
   const queue = useRef<(() => Promise<void>)[]>([]);
   const active = useRef(0);
+  const nextId = useRef(0);
   function pump() {
     while (active.current < 4 && queue.current.length) {
       const run = queue.current.shift();
@@ -70,12 +71,16 @@ export function useTransfers(props: {
     if (!target.serverId || !target.bucket) return;
     const version = generation.current;
     for (const file of files) {
+      if (queue.current.length >= 100 + (4 - active.current)) {
+        props.notify("Transfer queue is full. Add the remaining files when uploads finish.", true);
+        break;
+      }
       const key = target.prefix + file.name;
       if (new TextEncoder().encode(key).length > 1024) {
         props.notify(`${file.name}: object key exceeds 1024 bytes`, true);
         continue;
       }
-      const id = crypto.randomUUID();
+      const id = String(++nextId.current);
       const controller = new AbortController();
       controllers.current.set(id, controller);
       setTransfers((current) => [
@@ -106,14 +111,7 @@ export function useTransfers(props: {
         setTransfers((current) =>
           current.map((item) => (item.id === id ? { ...item, ...change } : item)),
         );
-      controller.signal.addEventListener(
-        "abort",
-        () => {
-          patch({ status: "canceled", message: "Upload canceled", file: undefined });
-        },
-        { once: true },
-      );
-      queue.current.push(async () => {
+      const run = async () => {
         try {
           if (version !== generation.current || controller.signal.aborted) {
             controller.abort();
@@ -201,7 +199,20 @@ export function useTransfers(props: {
         } finally {
           controllers.current.delete(id);
         }
-      });
+      };
+      controller.signal.addEventListener(
+        "abort",
+        () => {
+          const index = queue.current.indexOf(run);
+          if (index >= 0) {
+            queue.current.splice(index, 1);
+            controllers.current.delete(id);
+            patch({ status: "canceled", message: "Upload canceled", file: undefined });
+          }
+        },
+        { once: true },
+      );
+      queue.current.push(run);
     }
     pump();
   }

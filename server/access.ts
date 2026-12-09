@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import type { Request } from "express";
 import { z } from "zod";
-import type { AccessGrant, AccessRole } from "../shared/contracts.js";
+import { type AccessGrant, type AccessRole, grantAllows } from "../shared/contracts.js";
 import { HttpError } from "./errors.js";
 
 const role = z.enum(["viewer", "operator", "admin"]);
@@ -26,7 +26,6 @@ const policySchema = z
   .strict()
   .refine(({ users }) => new Set(users.map(({ subject }) => subject)).size === users.length);
 
-const level = { viewer: 1, operator: 2, admin: 3 };
 const normalize = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "");
 
 export async function loadAccessPolicy(file?: string) {
@@ -61,14 +60,7 @@ export function createAccess(policy?: AccessPolicy) {
   function allows(req: Request, required: AccessRole, serverId?: string, bucket?: string) {
     return (
       !policy ||
-      !!actors
-        .get(req)
-        ?.grants.some(
-          (grant) =>
-            level[grant.role] >= level[required] &&
-            (grant.serverId === undefined || grant.serverId === serverId) &&
-            (grant.bucket === undefined || grant.bucket === bucket),
-        )
+      !!actors.get(req)?.grants.some((grant) => grantAllows(grant, required, serverId, bucket))
     );
   }
   function requireRole(req: Request, required: AccessRole, serverId?: string, bucket?: string) {

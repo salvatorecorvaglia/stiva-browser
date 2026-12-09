@@ -49,8 +49,9 @@ export const streamUrl = (
   key: string,
   preview = false,
   versionId?: string,
+  revision?: string,
 ) =>
-  `/api/stream/download?${new URLSearchParams({ serverId, bucket, key, ...(preview ? { preview: "true" } : {}), ...(versionId ? { versionId } : {}) })}`;
+  `/api/stream/download?${new URLSearchParams({ serverId, bucket, key, ...(preview ? { preview: "true" } : {}), ...(versionId ? { versionId } : {}), ...(revision ? { revision } : {}) })}`;
 export const bytes = (size: number) => {
   if (!size) return "0 B";
   const unit = Math.min(Math.floor(Math.log(size) / Math.log(1024)), 4);
@@ -156,21 +157,30 @@ export async function deleteObjects(
   serverId: string,
   bucket: string,
   keys: string[],
+  revision?: string,
 ): Promise<DeletionResult> {
   const result: DeletionResult = { deleted: [], errors: [] };
-  for (const batch of deletionBatches(keys)) {
+  const batches = deletionBatches(keys);
+  for (const [index, batch] of batches.entries()) {
     try {
       const output = await api<DeletionResult>(
         `${bucketPath(bucket)}/objects`,
         {
           method: "DELETE",
+          headers: revision ? { "x-s3-server-revision": revision } : undefined,
           body: JSON.stringify({ keys: batch }),
         },
         serverId,
       );
       result.deleted.push(...output.deleted);
       result.errors.push(...output.errors);
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        if (index === 0) throw error;
+        for (const remaining of batches.slice(index))
+          result.errors.push(...remaining.map((key) => ({ key, code: "ConnectionChanged" })));
+        break;
+      }
       result.errors.push(...batch.map((key) => ({ key, code: "UnconfirmedDeletion" })));
     }
   }

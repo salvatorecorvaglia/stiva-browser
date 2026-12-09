@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stiva-browser
-          image: corvaglia91/stiva-browser
+          image: corvaglia91/stiva-browser:1.3.2@sha256:5b8051e7fe56cc84e3094524d03bd962d7d46c60eef32a6b6495ec9b156b4ecb
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

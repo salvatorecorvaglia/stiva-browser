@@ -21,6 +21,7 @@ import { Dialog } from "./Dialog";
 
 export function VersionsModal({
   serverId,
+  serverRevision,
   bucket,
   prefix,
   objectKey,
@@ -30,6 +31,7 @@ export function VersionsModal({
   onChange,
 }: {
   serverId: string;
+  serverRevision?: string;
   bucket: string;
   prefix: string;
   objectKey?: string;
@@ -74,7 +76,10 @@ export function VersionsModal({
       try {
         const result = await api<VersionListing>(
           `${bucketPath(bucket)}/versions?${query}`,
-          { signal: controller.signal },
+          {
+            signal: controller.signal,
+            headers: serverRevision ? { "x-s3-server-revision": serverRevision } : undefined,
+          },
           serverId,
         );
         if (controller.signal.aborted) return;
@@ -108,7 +113,7 @@ export function VersionsModal({
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [serverId, bucket, prefix, exactKey, showDeleted],
+    [serverId, serverRevision, bucket, prefix, exactKey, showDeleted],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision reloads history after writes.
   useEffect(() => {
@@ -128,6 +133,7 @@ export function VersionsModal({
         `${bucketPath(bucket)}/versions${type === "restore" ? "/restore" : ""}`,
         {
           method: type === "restore" ? "POST" : "DELETE",
+          headers: serverRevision ? { "x-s3-server-revision": serverRevision } : undefined,
           body: JSON.stringify({
             key: version.key,
             versionId: version.version_id,
@@ -329,6 +335,7 @@ export function VersionsModal({
                               version.key,
                               false,
                               version.version_id,
+                              serverRevision,
                             )}
                           >
                             <ArrowDownToLine size={15} />
