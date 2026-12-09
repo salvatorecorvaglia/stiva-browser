@@ -201,7 +201,6 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: stiva-browser:ci
-          # Refresh Alpine packages on every build, even when the base image tag is unchanged.
           no-cache-filters: runtime
           cache-from: type=gha,scope=release-amd64
           cache-to: type=gha,scope=release-amd64,mode=max
@@ -213,10 +212,6 @@ jobs:
           fail-build: true
           severity-cutoff: high
           cache-db: true
-          # Only fail on findings that can actually be resolved. Unfixed Alpine
-          # advisories would otherwise block every build until upstream ships a
-          # patch; the runtime stage runs "apk upgrade" on each build so fixes
-          # are picked up automatically.
           only-fixed: true
           output-format: table
       - name: Test container security and persistence
@@ -314,7 +309,6 @@ jobs:
           fail-build: true
           severity-cutoff: high
           cache-db: true
-          # See the amd64 scan above: only actionable (fixed) findings fail the build.
           only-fixed: true
           output-format: table
 
