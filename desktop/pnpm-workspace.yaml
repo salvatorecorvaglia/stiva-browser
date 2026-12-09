@@ -5,6 +5,9 @@ minimumReleaseAge: 0
 overrides:
   "@electron/universal@2.0.3>minimatch": 11.0.10
   "app-builder-lib@26.18.0>minimatch": 11.0.10
+  # node-gyp 12 passes tar options as a stream, which tar 8 no longer accepts.
+  # node-gyp 13 depends on tar 8 directly.
+  "node-gyp@^12": 13.2.0
   "tar@^7": 8.1.0
 
 # Withdrawn on 2026-11-18; npm's audit feed still reports this advisory.
