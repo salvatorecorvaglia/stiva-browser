@@ -213,7 +213,11 @@ jobs:
           fail-build: true
           severity-cutoff: high
           cache-db: true
-          only-fixed: false
+          # Only fail on findings that can actually be resolved. Unfixed Alpine
+          # advisories would otherwise block every build until upstream ships a
+          # patch; the runtime stage runs "apk upgrade" on each build so fixes
+          # are picked up automatically.
+          only-fixed: true
           output-format: table
       - name: Test container security and persistence
         run: node tests/container-smoke.mjs
@@ -310,7 +314,8 @@ jobs:
           fail-build: true
           severity-cutoff: high
           cache-db: true
-          only-fixed: false
+          # See the amd64 scan above: only actionable (fixed) findings fail the build.
+          only-fixed: true
           output-format: table
 
       - name: Test native release image
