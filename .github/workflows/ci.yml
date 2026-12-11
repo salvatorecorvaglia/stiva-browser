@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       release:
-        description: Skip checks that depend on external vulnerability data or timing
+        description: Build and verify release artifacts after branch CI has passed
         type: boolean
         default: false
 
@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   workflows:
+    if: ${{ !inputs.release }}
     name: Validate GitHub workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -37,6 +38,7 @@ jobs:
         run: '"$RUNNER_TEMP/bin/actionlint" -color'
 
   quality:
+    if: ${{ !inputs.release }}
     name: Lint, types, and coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -78,6 +80,7 @@ jobs:
       - run: python3 -m unittest discover -s scripts/tests -v
 
   integration:
+    if: ${{ !inputs.release }}
     name: PostgreSQL and S3 integration
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -121,6 +124,7 @@ jobs:
         run: pnpm test:s3
 
   browser:
+    if: ${{ !inputs.release }}
     name: Browser and accessibility tests
     runs-on: ubuntu-24.04
     container:
@@ -217,6 +221,7 @@ jobs:
       - name: Test container security and persistence
         run: node tests/container-smoke.mjs
       - name: Build S3 fixture
+        if: ${{ !inputs.release }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: tests/s3-fixture
@@ -338,7 +343,7 @@ jobs:
   verify:
     name: Lint, test, and build
     needs: [workflows, quality, integration, browser, container, container-arm64]
-    if: always()
+    if: ${{ always() && !inputs.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
