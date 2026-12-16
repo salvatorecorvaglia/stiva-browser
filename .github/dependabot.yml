@@ -17,3 +17,7 @@ updates:
       - "/tests/s3-fixture"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "docker-compose"
+    directory: "/tests/oidc"
+    schedule:
+      interval: "weekly"
