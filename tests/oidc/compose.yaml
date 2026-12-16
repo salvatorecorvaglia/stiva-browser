@@ -6,7 +6,7 @@ services:
       - ./fixture:/fixture:ro
       - ./fixture/nginx.conf:/etc/nginx/conf.d/default.conf:ro
   identity:
-    image: quay.io/keycloak/keycloak:26.4.7
+    image: quay.io/keycloak/keycloak:26.8.3
     network_mode: service:edge
     command: ["start-dev", "--import-realm"]
     environment:
