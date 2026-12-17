@@ -16,22 +16,23 @@ COPY playwright.config.ts ./
 RUN pnpm typecheck && pnpm build
 RUN pnpm prune --prod
 
-FROM node:26-alpine AS runtime
-ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
+# Build a shell-free runtime with the Alpine package metadata for scanning.
+FROM node:26-alpine AS runtime-files
+RUN mkdir -p /rootfs/etc/apk /rootfs/data /rootfs/opt /rootfs/tmp /rootfs/home/node \
+    && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
+    && apk --root /rootfs --initdb add --no-cache --no-scripts libstdc++ "zlib>=1.4-r0" ca-certificates-bundle \
+    && cp /etc/passwd /etc/group /etc/alpine-release /etc/os-release /rootfs/etc/ \
+    && chmod 1777 /rootfs/tmp \
+    && chown node:node /rootfs/data /rootfs/home/node
+
+FROM scratch AS runtime
+ENV NODE_ENV=production PORT=3000 DATA_DIR=/data PATH=/usr/local/bin
+COPY --from=runtime-files /rootfs/ /
+COPY --from=runtime-files /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
-# Node ships its own OpenSSL. Keep system certificates and drop the package
-# manager and BusyBox TLS helper, which pull in Alpine's OpenSSL libraries.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache "zlib>=1.4-r0" ca-certificates-bundle \
-    && apk del apk-tools ssl_client
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-    /opt/yarn* \
-    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-    /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/dist ./dist
-RUN mkdir /data && chown node:node /data
 USER node
 EXPOSE 3000
 VOLUME ["/data"]

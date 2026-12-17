@@ -51,7 +51,7 @@ try {
     throw new Error("Container did not become ready");
   }
   await ready();
-  assert.equal(docker("exec", name, "id", "-u"), "1000");
+  assert.equal(docker("exec", name, "node", "-p", "process.getuid()"), "1000");
   docker(
     "exec",
     name,
@@ -61,7 +61,7 @@ try {
     `import assert from 'node:assert/strict';
      import { existsSync, readdirSync } from 'node:fs';
      for (const path of [
-       '/sbin/apk', '/usr/bin/ssl_client', '/usr/lib/libcrypto.so.3', '/usr/lib/libssl.so.3',
+       '/bin/busybox', '/bin/sh', '/sbin/apk', '/usr/bin/ssl_client', '/usr/lib/libcrypto.so.3', '/usr/lib/libssl.so.3',
        '/usr/local/lib/node_modules/npm', '/usr/local/lib/node_modules/corepack',
        ...['npm', 'npx', 'corepack', 'pnpm', 'pnpx', 'yarn', 'yarnpkg'].map(name => '/usr/local/bin/' + name),
      ]) assert.equal(existsSync(path), false, path + ' must be absent');

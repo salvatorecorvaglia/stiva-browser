@@ -177,8 +177,7 @@ export function multipartPartSize(length: number) {
 export type IntegrityStatus = "verified" | "failed" | "unavailable";
 
 export type Inspection<T> =
-  | { status: "available"; data: T }
-  | { status: "denied" | "unsupported" | "unavailable" };
+  { status: "available"; data: T } | { status: "denied" | "unsupported" | "unavailable" };
 export interface ObjectTag {
   key: string;
   value: string;
