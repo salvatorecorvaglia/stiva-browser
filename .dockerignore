@@ -1,13 +1,89 @@
-node_modules
-.npm-cache
-dist
-.git
-data
+# Keeps local secrets, data, and VCS history out of the build context so
+# they can't end up baked into cached/pushed builder-stage layers, and keeps
+# the context small.
+
+.git/
+.github/
+
+# Dependencies & build output
+node_modules/
+.pnpm-store/
+.npm-cache/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Local data & secrets
+data/
+state/
 .env
-test-results
-playwright-report
+.env.*
+!.env.example
+**/*.env
+
+# Desktop packaging (not part of the server image)
+desktop/
+*.dmg
+*.AppImage
+*.exe
+*.zip
+*.blockmap
+*.deb
+*.rpm
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Logs
 *.log
 
-.pnpm-store
+# Python helpers
+__pycache__/
+*.py[cod]
+.venv/
 
-desktop
+# Local deployment state
+.update-state/
+
+# IDE / Editor files
+.idea/
+.vscode/
+.zed/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.Spotlight-V100
+Trashes
+
+# AI tools & agents
+.openai/
+.chatgpt/
+.anthropic/
+.claude/
+.codex/
+.gemini/
+.copilot/
+.cursor/
+.windsurf/
+.cline/
+.agents/
+.cagent/
+gpt-config.json
+openai.config.json
+claude.config.json
+claude-settings.json
+CLAUDE.md

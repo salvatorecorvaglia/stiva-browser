@@ -9,6 +9,7 @@ dist/
 
 # Runtime data and local environment settings
 data/
+/state/
 .env
 .env.*
 !.env.example
@@ -17,8 +18,9 @@ data/
 # Test output
 coverage/
 playwright-report/
-test-results/
 blob-report/
+playwright/.cache/
+test-results/
 
 # Logs and operating system files
 *.log
@@ -55,6 +57,8 @@ claude-settings.json
 .antigravitycli/
 .copilot/
 .codex/
+.agents/
+.opencode/
 .cagent/
 .cursor/
 .windsurf/
