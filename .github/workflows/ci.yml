@@ -123,6 +123,54 @@ jobs:
           STIVA_TEST_S3_IMAGE: stiva-s3-fixture:2025-10-15
         run: pnpm test:s3
 
+  browser:
+    if: ${{ !inputs.release }}
+    name: Browser and accessibility tests
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      options: --ipc=host
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install native build tools
+        run: |
+          apt-get update
+          apt-get install --no-install-recommends -y make g++ python3
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Playwright matches the browser image
+        run: test "$(node -p 'require("@playwright/test/package.json").version')" = "1.66.0"
+      - run: pnpm test:browser
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   container:
     name: Container and staging tests
     runs-on: ubuntu-24.04
@@ -294,7 +342,7 @@ jobs:
 
   verify:
     name: Lint, test, and build
-    needs: [workflows, quality, integration, container, container-arm64]
+    needs: [workflows, quality, integration, browser, container, container-arm64]
     if: ${{ always() && !inputs.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
