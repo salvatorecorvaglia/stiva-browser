@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -112,7 +112,9 @@ try {
     "Container smoke passed: non-root, read-only root filesystem, static UI, health, encrypted credentials, and volume persistence.",
   );
 } catch (error) {
-  if (created) console.error(docker("logs", "--tail", "20", name));
+  if (created) {
+    spawnSync("docker", ["logs", "--tail", "20", name], { stdio: "inherit" });
+  }
   throw error;
 } finally {
   if (created) docker("rm", "-f", name);

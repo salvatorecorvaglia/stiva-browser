@@ -20,7 +20,7 @@ RUN pnpm prune --prod
 FROM node:26-alpine AS runtime-files
 RUN mkdir -p /rootfs/etc/apk /rootfs/data /rootfs/opt /rootfs/tmp /rootfs/home/node \
     && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
-    && apk --root /rootfs --initdb add --no-cache --no-scripts libstdc++ "zlib>=1.4-r0" ca-certificates-bundle \
+    && apk --root /rootfs --initdb add --no-cache --no-scripts libatomic libstdc++ "zlib>=1.4-r0" ca-certificates-bundle \
     && cp /etc/passwd /etc/group /etc/alpine-release /etc/os-release /rootfs/etc/ \
     && chmod 1777 /rootfs/tmp \
     && chown node:node /rootfs/data /rootfs/home/node
@@ -36,5 +36,5 @@ COPY --from=build --chown=node:node /app/dist ./dist
 USER node
 EXPOSE 3000
 VOLUME ["/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD node -e "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "dist/server/index.js"]
