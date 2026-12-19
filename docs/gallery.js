@@ -1,0 +1,16 @@
+const descriptions = {
+  workspace: "Project assets bucket showing folders and files",
+  dark: "Project assets bucket in dark mode",
+  servers: "Manage servers dialog with S3 connection settings",
+};
+const buttons = document.querySelectorAll("[data-view]");
+const preview = document.querySelector(".frame img");
+for (const button of buttons) {
+  button.addEventListener("click", () => {
+    const view = button.dataset.view;
+    preview.src = `${view}.png`;
+    preview.alt = descriptions[view];
+    preview.parentElement.href = preview.src;
+    for (const item of buttons) item.setAttribute("aria-pressed", String(item === button));
+  });
+}

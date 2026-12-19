@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 540">
+<title>Storage box and server stack</title>
+<defs>
+<linearGradient id="top" x2="1" y2="1"><stop stop-color="#83ffe4"/><stop offset="1" stop-color="#22aa97"/></linearGradient>
+<linearGradient id="side" x2=".8" y2="1"><stop stop-color="#65e0c3"/><stop offset="1" stop-color="#0da78e"/></linearGradient>
+<g id="block" stroke="#349e8f" stroke-linejoin="round">
+<path fill="url(#side)" d="M0 0 80 40v26L0 26Z"/>
+<path fill="#078674" d="M80 40 160 0v26L80 66Z"/>
+<path fill="url(#top)" d="M0 0 80-40l80 40-80 40Z"/>
+<path stroke="white" stroke-width="4" stroke-linecap="round" d="m13 19 3 1.5m8 4 3 1.5m70 18 42-21"/>
+</g>
+</defs>
+<g fill="none" stroke="#397f79" stroke-width="1.5" stroke-dasharray="5 6">
+<path d="M-50 150 220 285 40 375 340 525M220 285l155 78-95 48M1500 170l-300 150 170 85-240 120m70-205-160 80 90 45"/>
+</g>
+<g fill="#11b399" stroke="#184944" stroke-width="5">
+<circle cx="40" cy="375" r="8"/><circle cx="375" cy="363" r="8"/><circle cx="1040" cy="400" r="8"/><circle cx="1370" cy="405" r="8"/>
+</g>
+<g transform="translate(130 200)" stroke="#279787" stroke-linejoin="round">
+<path fill="#96dfce" opacity=".35" d="m0 85 90-45 90 45-90 45Z"/>
+<path fill="url(#side)" d="m6 0 84 42v74L6 74Z"/>
+<path fill="#0b9680" d="m90 42 84-42v74l-84 42Z"/>
+<path fill="#aff2e1" d="m0-14 90 45v20L0 6Z"/>
+<path fill="#4fcdb3" d="m90 31 90-45V6L90 51Z"/>
+<path fill="url(#top)" d="m0-14 90-45 90 45-90 45Z"/>
+<path stroke="white" stroke-width="7" stroke-linecap="round" d="m35 45 26 13"/>
+</g>
+<g transform="translate(1120 205)">
+<use href="#block" y="68"/><use href="#block" y="34"/><use href="#block"/>
+</g>
+</svg>
