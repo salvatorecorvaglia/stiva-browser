@@ -1,4 +1,4 @@
-FROM node:26-alpine AS dependencies
+FROM node:24-alpine AS dependencies
 WORKDIR /app
 RUN npm install --global pnpm@12.23.0
 RUN apk add --no-cache python3 make g++
@@ -17,7 +17,7 @@ RUN pnpm typecheck && pnpm build
 RUN pnpm prune --prod
 
 # Build a shell-free runtime with the Alpine package metadata for scanning.
-FROM node:26-alpine AS runtime-files
+FROM node:24-alpine AS runtime-files
 RUN mkdir -p /rootfs/etc/apk /rootfs/data /rootfs/opt /rootfs/tmp /rootfs/home/node \
     && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
     && apk --root /rootfs --initdb add --no-cache --no-scripts libatomic libstdc++ "zlib>=1.4-r0" ca-certificates-bundle \

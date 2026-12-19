@@ -447,7 +447,12 @@ try {
     ownedBaseline = baseline;
     report.baseline = baseline;
     let distinct = false;
+    const brokenRuntimes = new Set();
     for (const ref of refs) {
+      const dockerfile = execFileSync("git", ["rev-parse", `${ref}:Dockerfile`], {
+        encoding: "utf8",
+      }).trim();
+      if (brokenRuntimes.has(dockerfile)) continue;
       report.baselineRef = ref;
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory);
@@ -455,6 +460,20 @@ try {
       execFileSync("tar", ["-xf", archive, "-C", directory]);
       execFileSync("docker", ["build", "-t", baseline, directory], { stdio: "inherit" });
       if (docker("image", "inspect", "--format", "{{.Id}}", baseline) !== candidateId) {
+        // Historical scratch images can lack libraries required by a newer Node base.
+        try {
+          docker("run", "--rm", "--network", "none", "--entrypoint", "node", baseline, "--version");
+        } catch (error) {
+          if (
+            explicitRef ||
+            error.status !== 127 ||
+            !error.stderr?.includes("Error loading shared library")
+          )
+            throw error;
+          console.warn(`Skipping ${ref} and identical Dockerfiles: ${error.stderr.trim()}`);
+          brokenRuntimes.add(dockerfile);
+          continue;
+        }
         distinct = true;
         break;
       }
@@ -465,7 +484,7 @@ try {
       distinct,
       explicitRef
         ? "Rollback requires a distinct baseline image; STIVA_BASELINE_REF matches the candidate"
-        : "No distinct baseline image found; fetch more Git history or set STIVA_BASELINE_IMAGE",
+        : "No distinct runnable baseline; fetch more Git history or set STIVA_BASELINE_IMAGE",
     );
   }
   report.baseline = baseline;
