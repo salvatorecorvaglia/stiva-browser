@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add a GitHub Pages site with a gallery of the S3 workspace and an overview of
+  desktop and self-hosted options.
+
 ### Changed
 
 - Require successful CI for the tagged commit before building release artifacts, skip ordinary CI jobs during release builds, and run desktop unit tests only in branch CI.
