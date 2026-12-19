@@ -391,7 +391,15 @@ async function profile(id, sizeMiB, label) {
   }
   const after = await metrics();
   assert.equal(metric(after, "stiva_storage_active", "upload"), 0);
-  const memoryPeak = Number(docker("exec", appName, "cat", "/sys/fs/cgroup/memory.peak"));
+  const memoryPeak = Number(
+    docker(
+      "exec",
+      appName,
+      "node",
+      "-p",
+      "require('node:fs').readFileSync('/sys/fs/cgroup/memory.peak', 'utf8').trim()",
+    ),
+  );
   if (!Number.isFinite(memoryPeak))
     throw new Error("The staging memory test requires cgroup v2 memory.peak");
   const memoryLimit = 512 * 1024 ** 2;
