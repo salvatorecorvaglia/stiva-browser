@@ -9,18 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Suggest downloads on the website based on the visitor’s operating system
+  and CPU architecture.
 - Add a GitHub Pages site with a gallery of the S3 workspace and an overview of
   desktop and self-hosted options.
 
 ### Changed
 
+- Require Node.js `24.15.0` or later for the server and desktop packages.
+- Update TypeScript to `7.1.2`.
+- Deploy the GitHub Pages site from `site/` with GitHub Actions.
 - Require successful CI for the tagged commit before building release artifacts, skip ordinary CI jobs during release builds, and run desktop unit tests only in branch CI.
-- Update the S3 client and presigner packages to AWS SDK `3.1192.0` on the server and desktop. Update Electron to `45.8.1`, Helmet to `9.0.0`, Lucide to `1.94.0`, Biome to `2.6.11`, Playwright to `1.66.0`, and Vite to `8.4.4`.
+- Update the S3 client and presigner packages to AWS SDK `3.1194.0` on the server and `3.1192.0` on the desktop. Update Electron to `45.8.1`, Helmet to `9.0.0`, Lucide to `1.94.0`, Biome to `2.6.11`, Playwright to `1.66.0`, and Vite to `8.4.4`.
 - Add weekly Dependabot checks for Docker Compose files under `tests/oidc`.
 - Expand `.dockerignore` to keep local data, secrets, desktop packaging output,
   caches, test artifacts, and agent tooling out of the server image build
   context, and update `.gitignore` for runtime state, Playwright caches, and
   agent tooling directories.
+
+### Fixed
+
+- Include `libatomic` in the container and run the readiness check directly
+  with Node.js so it works without a shell.
 
 ### Security
 
