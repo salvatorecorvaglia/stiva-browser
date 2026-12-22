@@ -252,20 +252,6 @@ h3 {
 article a:hover {
   text-decoration: underline;
 }
-#stack {
-  background: #10232f;
-  color: white;
-}
-#stack p {
-  color: #ccdddd;
-}
-#stack a,
-#stack strong {
-  color: #76e3c9;
-}
-#stack article {
-  border-color: #375661;
-}
 @media (max-width: 950px) {
   .intro {
     background: linear-gradient(#09141e, #0d2933, #09141e);
@@ -362,7 +348,7 @@ dialog.downloads {
   cursor: pointer;
   padding: 4px;
 }
-.downloads a {
+dialog.downloads a {
   display: block;
   margin-top: 12px;
   padding: 10px 12px;
@@ -370,6 +356,22 @@ dialog.downloads {
   background: #252d3b;
   color: inherit;
 }
-.downloads a:hover, .downloads a:focus-visible {
+dialog.downloads a:hover,
+dialog.downloads a:focus-visible {
   background: #38455b;
+}
+
+#stack {
+  background: #10232f;
+  color: white;
+}
+#stack p {
+  color: #ccdddd;
+}
+#stack a,
+#stack strong {
+  color: #76e3c9;
+}
+#stack article {
+  border-color: #375661;
 }
