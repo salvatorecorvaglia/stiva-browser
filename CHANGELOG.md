@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caches, test artifacts, and agent tooling out of the server image build
   context, and update `.gitignore` for runtime state, Playwright caches, and
   agent tooling directories.
+- Rename the Docker Compose file to `compose.yaml` and update the deployment
+  scripts and tests to use it.
 
 ### Fixed
 
