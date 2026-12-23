@@ -1,6 +1,6 @@
 services:
   edge:
-    image: nginx:1.28-alpine
+    image: nginx:1.31-alpine
     ports: ["127.0.0.1:18443:18443"]
     volumes:
       - ./fixture:/fixture:ro
