@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
-    "@aws-sdk/credential-provider-web-identity": "3.973.1",
+    "@aws-sdk/credential-provider-web-identity": "3.973.2",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
