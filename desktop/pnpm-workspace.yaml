@@ -9,6 +9,10 @@ overrides:
   # node-gyp 13 depends on tar 8 directly.
   "node-gyp@^12": 13.2.0
   "tar@^7": 8.1.0
+  # Patched advisories reported against the packaging toolchain:
+  # plist GHSA-rwwr-mcmf-whxp and semver GHSA-rfgr-cjwv-66j6.
+  "plist@^3": 5.2.2
+  "semver@^7": 7.8.6
 
 # Withdrawn on 2026-11-18; npm's audit feed still reports this advisory.
 # https://github.com/advisories/GHSA-fc5q-39xc-vjpf
