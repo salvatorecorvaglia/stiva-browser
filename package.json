@@ -34,15 +34,15 @@
     "test:desktop:smoke": "node tests/desktop-smoke.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/credential-provider-web-identity": "3.973.1",
-    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "knex": "^3.3.0",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -59,12 +59,12 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/supertest": "^7.2.1",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
     "supertest": "^7.3.2",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }
