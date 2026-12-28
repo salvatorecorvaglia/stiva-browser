@@ -23,6 +23,8 @@
 
 **Stiva Browser** is a self-hosted web dashboard for managing files on AWS S3, MinIO, and other S3-compatible storage servers.
 
+![Stiva Browser dark mode](images/dark.png)
+
 ---
 
 ## Desktop app
