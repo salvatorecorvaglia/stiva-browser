@@ -1,6 +1,6 @@
 const descriptions = {
   workspace: "Project assets bucket showing folders and files",
-  dark: "Project assets bucket in dark mode",
+  overview: "Project assets bucket in dark mode",
   servers: "Manage servers dialog with S3 connection settings",
 };
 const buttons = document.querySelectorAll("[data-view]");
