@@ -5,6 +5,10 @@ const descriptions = {
 };
 const buttons = document.querySelectorAll("[data-view]");
 const preview = document.querySelector(".frame img");
+for (const view of Object.keys(descriptions)) {
+  const image = new Image();
+  image.src = `../images/${view}.png`;
+}
 for (const button of buttons) {
   button.addEventListener("click", () => {
     const view = button.dataset.view;
