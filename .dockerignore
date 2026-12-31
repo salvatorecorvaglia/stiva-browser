@@ -4,50 +4,54 @@
 
 .git/
 .github/
-
-# Dependencies & build output
-node_modules/
-.pnpm-store/
-.npm-cache/
-dist/
-.vite/
-coverage/
-*.tsbuildinfo
-
-# Local data & secrets
-data/
-state/
+.agents/
+.codex/
+.aws/
+.kube/
+kubeconfig
+kubeconfig.*
+*.kubeconfig
 .env
 .env.*
 !.env.example
+!.env.*.example
 **/*.env
 
-# Desktop packaging (not part of the server image)
-desktop/
-*.dmg
-*.AppImage
-*.exe
-*.zip
-*.blockmap
-*.deb
-*.rpm
+# Dependencies & build output
+**/node_modules/
+node_modules/
+.pnpm-store/
+.vite/
+*.tsbuildinfo
+/bin/
+/dist/
+/web/dist/
+/web/coverage/
+/web/src/test-fixtures.json
+/web/src/test-fixtures.json.tmp
+/coverage/
+coverage.xml
+*.test
+*.out
+/test-results/
+/playwright-report/
 
-# Test output
-test-results/
-playwright-report/
-blob-report/
-playwright/.cache/
-
-# Logs
-*.log
+# Desktop artifacts (keep desktop/palette.css: the frontend build copies it)
+desktop/node_modules/
+desktop/dist/
+desktop/resources/
+desktop/test-results/
+desktop/release/
+desktop/runtime/
+desktop/.DS_Store
 
 # Python helpers
 __pycache__/
 *.py[cod]
 .venv/
 
-# Local deployment state
-.update-state/
+# Logs
+*.log
 
 # IDE / Editor files
 .idea/
@@ -72,18 +76,16 @@ Trashes
 # AI tools & agents
 .openai/
 .chatgpt/
+gpt-config.json
+openai.config.json
 .anthropic/
 .claude/
-.codex/
+claude.config.json
+claude-settings.json
 .gemini/
 .copilot/
 .cursor/
 .windsurf/
 .cline/
-.agents/
 .cagent/
-gpt-config.json
-openai.config.json
-claude.config.json
-claude-settings.json
 CLAUDE.md
