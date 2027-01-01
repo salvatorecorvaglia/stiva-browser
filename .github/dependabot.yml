@@ -4,12 +4,23 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      github-actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: "npm"
     directories:
       - "/"
       - "/desktop"
     schedule:
       interval: "weekly"
+    groups:
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
   - package-ecosystem: "docker"
     directories:
       - "/"
@@ -17,7 +28,15 @@ updates:
       - "/tests/s3-fixture"
     schedule:
       interval: "weekly"
+    groups:
+      docker-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: "docker-compose"
     directory: "/tests/oidc"
     schedule:
       interval: "weekly"
+    groups:
+      docker-compose-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
