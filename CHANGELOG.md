@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use the Playwright `1.66.1` image for browser tests.
 - Exclude local credentials and environment files from the Docker build context.
 - Update pnpm to `12.31.0` and Biome to `2.6.12`.
+- Configure Dependabot cooldowns, grouped minor and patch updates, and scoped
+  commit messages.
 
 ## [1.4.1] - 2026-12-23
 
